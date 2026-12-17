@@ -79,21 +79,25 @@ small{color:var(--mute)}
 .sheet{background:var(--card);border-radius:18px;padding:20px;width:100%;max-width:560px;max-height:92vh;overflow:auto}.sheet h3{font-size:20px}
 @media(min-width:700px){.ov{align-items:center}}
 .del{color:var(--warn);border-color:var(--warn)}
+body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.mrow .t{font-size:15px}.mrow .t small{display:block}.mrow .b{display:flex;gap:6px}.mrow .b button{min-height:40px;padding:0 12px}
+.chk{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px;color:var(--ink)}.chk input{width:22px;height:22px}
 </style>
 </head>
 <body>
 
 <header><div class="wrap">
   <div><h1>Rittenregistratie</h1><div id="sync">Opgeslagen op dit apparaat</div></div>
-  <div class="car"><span class="plate" id="plate">KENTEKEN</span><button id="bSet" type="button">Auto</button></div>
+  <div class="car"><span class="plate" id="plate">KENTEKEN</span><button id="bMgr" type="button">Beheer</button><button id="bSet" type="button">Auto</button></div>
 </div></header>
 
-<section class="greet"><div class="wrap">
+<section class="greet main"><div class="wrap">
   <h2 id="hallo">Goedemorgen Gaico</h2>
   <blockquote class="quote"><p id="qT"></p><cite id="qA"></cite></blockquote>
 </div></section>
 
-<section class="hero"><div class="wrap"><div class="panel">
+<section class="hero main"><div class="wrap"><div class="panel">
   <div class="phase"><h2 id="phT">Vertrek</h2><span class="clock" id="clock"></span></div>
   <div class="since" id="since" hidden></div>
 
@@ -120,9 +124,9 @@ small{color:var(--mute)}
   <div class="acts"><button class="pri" id="bGo" type="button">Start rit</button><button class="ghost" id="bCancel" type="button" hidden>Rit annuleren</button></div>
 </div></div></section>
 
-<section><div class="wrap"><div class="stats" id="stats"></div></div></section>
+<section class="main"><div class="wrap"><div class="stats" id="stats"></div></div></section>
 
-<section><div class="wrap">
+<section class="main"><div class="wrap">
   <div class="card">
     <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bXA" type="button">Excel model A</button><button id="bXB" type="button">Excel model B</button></div></div>
     <div id="tRit"></div>
@@ -133,12 +137,22 @@ small{color:var(--mute)}
     <div id="tMnd"></div>
   </div>
   <div class="card">
-    <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Back-up maken</button><button id="bRes" type="button">Terugzetten</button></div></div>
+    <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Nu back-up maken</button><button id="bRes" type="button">Terugzetten</button></div></div>
     <input type="file" id="resFile" accept=".json,application/json" hidden>
-    <div style="font-size:14px;color:var(--mute)" id="bakInfo"></div>
+    <label class="chk"><input type="checkbox" id="autoBak" checked> Automatisch een back-up opslaan na elke rit</label>
+    <div class="tools" id="dirRow" hidden><button id="bDir" type="button">Map kiezen</button></div>
+    <div style="font-size:14px;color:var(--mute);margin-top:8px" id="bakInfo"></div>
     <div class="msg" id="bMsg"></div>
   </div>
   <p class="note">Per rit worden datum, tijden, begin- en eindstand, vertrek- en aankomstadres, soort rit en een eventuele afwijkende route vastgelegd. Een gat tussen twee ritten wordt oranje gemarkeerd. Onder de kilometers staat de afstand van de route volgens OpenStreetMap; wijkt de gereden afstand meer dan 10% af, dan kleurt die oranje tot je een afwijkende route invult. Tik op een rit om hem aan te passen.</p>
+</div></section>
+
+<section id="beheer"><div class="wrap">
+  <div class="card">
+    <div class="head"><h2>Ritten beheren</h2><div class="tools"><button class="pri" id="bAdd" type="button">Rit toevoegen</button><button id="bBack" type="button">Terug</button></div></div>
+    <p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Voeg een vergeten rit toe, pas een rit aan of verwijder een foutje. Nieuwste ritten staan bovenaan.</p>
+    <div id="mList"></div>
+  </div>
 </div></section>
 
 <div class="ov" id="ovSet"><div class="sheet" role="dialog" aria-label="Auto">
@@ -154,7 +168,7 @@ small{color:var(--mute)}
 </div></div>
 
 <div class="ov" id="ovEd"><div class="sheet" role="dialog" aria-label="Rit aanpassen">
-  <h3>Rit aanpassen</h3>
+  <h3 id="eTitle">Rit aanpassen</h3>
   <div class="grid2">
     <div><label for="eDat">Datum</label><input id="eDat" type="date"></div>
     <div><label for="eSrt">Soort</label><select id="eSrt"><option>zakelijk</option><option>privé</option></select></div>
@@ -169,7 +183,7 @@ small{color:var(--mute)}
     <div><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
   </div>
   <div class="msg" id="eMsg"></div>
-  <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
+  <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="ghost" id="eClr" type="button">Velden leegmaken</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
 </div></div>
 
 <script>
@@ -241,6 +255,7 @@ $('bGo').addEventListener('click',async()=>{
     saveRit(r);clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
     if(!adr&&r.g2)fillAdr(r.id,'a2',r.g2);
     checkRoute(r.id,true);
+    autoBackup();
   }
 });
 
@@ -360,7 +375,7 @@ function renderRitten(){
     prev=r;if(!show)continue;tot+=kmOf(r);n++;
     rows+=`<tr class="click" data-id="${esc(r.id)}"><td>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}))}<br><small>${esc(r.t1)} tot ${esc(r.t2||'')}</small></td><td>${esc(r.a1)}</td><td>${esc(r.a2)}${r.route?`<br><small>via ${esc(r.route)}</small>`:''}</td><td class="n">${fmt(r.k1)}</td><td class="n">${fmt(r.k2)}</td><td class="n"><b>${fmt(kmOf(r))}</b>${r.omrij?`<br><small>${fmt(r.omrij)} privé</small>`:''}${routeTag(r)}</td><td><span class="tag${r.soort==='privé'?' p':''}">${esc(r.soort)}</span></td></tr>`;
   }
-  $('tRit').innerHTML=n?`<table class="stack"><thead><tr><th>Datum</th><th>Van</th><th>Naar</th><th class="n">Begin</th><th class="n">Eind</th><th class="n">Km</th><th>Soort</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">${n} ritten</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`:'<div class="empty">Nog geen afgeronde ritten in deze periode.</div>';
+  $('tRit').innerHTML=n?`<table class="stack"><thead><tr><th>Datum</th><th>Van</th><th>Naar</th><th class="n">Begin</th><th class="n">Eind</th><th class="n">Km</th><th>Soort</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">${n} ritten</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`:(ritten.length?'<div class="empty">Nog geen afgeronde ritten in deze periode.</div>':'<div class="empty">Nog geen ritten. Ritten kwijt na het wissen van je browser? Zet je laatste back-up terug via Terugzetten, onderaan.</div>');
 }
 function renderMaand(){
   const g={};for(const r of done()){const k=r.datum.slice(0,7);const x=g[k]??={n:0,z:0,p:0,a:null,b:null};x.n++;x.z+=zakKm(r);x.p+=priveKm(r);x.a=x.a==null?r.k1:Math.min(x.a,r.k1);x.b=x.b==null?r.k2:Math.max(x.b,r.k2)}
@@ -368,17 +383,52 @@ function renderMaand(){
   $('tMnd').innerHTML=ks.length?`<table class="stack"><thead><tr><th>Maand</th><th class="n">Ritten</th><th class="n">Zakelijk km</th><th class="n">Privé km</th><th class="n">Totaal km</th><th class="n">Tellerstand</th></tr></thead><tbody>${ks.map(k=>{const x=g[k];return `<tr><td>${esc(mLabel(k))}</td><td class="n">${x.n}</td><td class="n">${fmt(x.z)}</td><td class="n">${fmt(x.p)}</td><td class="n"><b>${fmt(x.z+x.p)}</b></td><td class="n">${fmt(x.a)} tot ${fmt(x.b)}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Het maandoverzicht vult zich vanzelf.</div>';
 }
 function renderAdrs(){const s=new Set();for(const r of ritten){if(r.a1)s.add(r.a1);if(r.a2)s.add(r.a2)}$('adrs').innerHTML=[...s].map(a=>`<option value="${esc(a)}">`).join('');const p=new Set(ritten.map(r=>r.proj).filter(Boolean));$('projs').innerHTML=[...p].map(a=>`<option value="${esc(a)}">`).join('')}
-function renderBak(){const t=auto.backup?'Laatste back-up: '+new Date(auto.backup).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'.':'Nog geen back-up gemaakt.';const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').textContent=t+' Je ritten staan alleen op deze telefoon. Maak elke week een back-up en bewaar het bestand, bijvoorbeeld in Google Drive of je mail.';$('bakInfo').style.color=old&&done().length?'var(--warn)':''}
-function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderBak()}
+function renderBak(){
+  const on=auto.autoBak!==false;$('autoBak').checked=on;$('dirRow').hidden=!window.showDirectoryPicker;
+  const when=auto.backup?'Laatste back-up: '+new Date(auto.backup).toLocaleString('nl-NL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'. ':'Nog geen back-up gemaakt. ';
+  const where=dirHandle?'Na elke rit wordt ritten-backup.json bijgewerkt in de map "'+dirHandle.name+'".':on?'Na elke rit komt er een back-upbestand in je map Downloads. Die blijft staan, ook als je browsergegevens wist.':'Automatische back-up staat uit. Maak dan zelf geregeld een back-up.';
+  $('bakInfo').textContent=when+where;
+  const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').style.color=!on&&old&&done().length?'var(--warn)':'';
+}
+function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderBak();if(document.body.classList.contains('mgr'))renderMgr()}
 $('fM').addEventListener('change',renderRitten);
 
-/* ---------- bewerken ---------- */
+/* ---------- bewerken en beheer ---------- */
 let edId=null;
-$('tRit').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const r=ritten.find(x=>x.id===tr.dataset.id);if(!r)return;edId=r.id;
-  $('eDat').value=r.datum;$('eSrt').value=r.soort;$('eT1').value=r.t1||'';$('eT2').value=r.t2||'';$('eK1').value=r.k1??'';$('eK2').value=r.k2??'';$('eA1').value=r.a1||'';$('eA2').value=r.a2||'';$('eRt').value=r.route||'';$('eOm').value=r.omrij||'';$('ePr').value=r.proj||'';flash('','eMsg');$('eDel').textContent='Verwijderen';delete $('eDel').dataset.sure;$('ovEd').classList.add('show')});
-$('eSave').addEventListener('click',()=>{const r=ritten.find(x=>x.id===edId);if(!r)return;const k1=toNum($('eK1').value),k2=toNum($('eK2').value);if(k1==null||k2==null||k2<k1){flash('De eindstand moet hoger zijn dan de beginstand.','eMsg');return}
-  saveRit({...r,datum:$('eDat').value||r.datum,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,proj:$('ePr').value.trim(),bewerkt:Date.now()});$('ovEd').classList.remove('show')});
-$('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show')});
+const EF=['eDat','eSrt','eT1','eT2','eK1','eK2','eA1','eA2','eRt','eOm','ePr'];
+function openEd(r){
+  edId=r?r.id:null;$('eTitle').textContent=r?'Rit aanpassen':'Rit toevoegen';$('eDel').hidden=!r;
+  $('eDat').value=r?r.datum:today();$('eSrt').value=r?r.soort:'zakelijk';$('eT1').value=r?.t1||'';$('eT2').value=r?.t2||'';
+  $('eK1').value=r?.k1??(r?'':lastEnd()??'');$('eK2').value=r?.k2??'';$('eA1').value=r?.a1||'';$('eA2').value=r?.a2||'';$('eRt').value=r?.route||'';$('eOm').value=r?.omrij||'';$('ePr').value=r?.proj||'';
+  flash('','eMsg');$('eDel').textContent='Verwijderen';delete $('eDel').dataset.sure;$('ovEd').classList.add('show');
+}
+$('tRit').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const r=ritten.find(x=>x.id===tr.dataset.id);if(r)openEd(r)});
+$('eClr').addEventListener('click',()=>{for(const i of EF)if(i!=='eDat'&&i!=='eSrt')$(i).value='';$('eSrt').value='zakelijk';flash('Velden leeggemaakt. Vul in wat nodig is en tik op Opslaan.','eMsg',true)});
+$('eSave').addEventListener('click',()=>{
+  const r=edId?ritten.find(x=>x.id===edId):null;const k1=toNum($('eK1').value),k2=toNum($('eK2').value);
+  const isOpen=r&&r.status==='open'&&k2==null;
+  if(k1==null){flash('Vul de beginstand in.','eMsg');return}
+  if(!isOpen&&(k2==null||k2<k1)){flash('Vul een eindstand in die hoger is dan de beginstand.','eMsg');return}
+  if(!$('eDat').value){flash('Vul een datum in.','eMsg');return}
+  const base=r||{id:uid(),handmatig:true,ts1:Date.now()};
+  const n={...base,status:isOpen?'open':'klaar',datum:$('eDat').value,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2:isOpen?null:k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,proj:$('ePr').value.trim(),bewerkt:Date.now()};
+  if(!r||r.k1!==k1||r.k2!==k2)delete n.osm;
+  saveRit(n);$('ovEd').classList.remove('show');autoBackupSoon();
+});
+$('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
+function renderMgr(){
+  const rs=sorted().reverse();
+  $('mList').innerHTML=rs.length?rs.map(r=>`<div class="mrow"><div class="t"><b>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</b>${r.status==='open'?' <span class="tag p">onderweg</span>':''} ${esc(r.t1||'')}${r.t2?' tot '+esc(r.t2):''}<small>${esc(r.a1||'?')} naar ${esc(r.a2||'?')}</small><small>${fmt(r.k1)} tot ${fmt(r.k2)} · ${r.status==='open'?'':fmt(kmOf(r))+' km · '}${esc(r.soort)}${r.proj?' · '+esc(r.proj):''}</small></div><div class="b"><button type="button" data-ed="${esc(r.id)}">Aanpassen</button><button type="button" class="del" data-del="${esc(r.id)}">Verwijderen</button></div></div>`).join(''):'<div class="empty">Nog geen ritten.</div>';
+}
+$('mList').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-ed]'),dl=e.target.closest('[data-del]');
+  if(ed){const r=ritten.find(x=>x.id===ed.dataset.ed);if(r)openEd(r)}
+  if(dl){if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';setTimeout(()=>{if(dl.isConnected){delete dl.dataset.sure;dl.textContent='Verwijderen'}},4000);return}delRit(dl.dataset.del);autoBackupSoon()}
+});
+function showMgr(on){document.body.classList.toggle('mgr',on);$('bMgr').textContent=on?'Ritten':'Beheer';if(on)renderMgr();scrollTo(0,0)}
+$('bMgr').addEventListener('click',()=>showMgr(!document.body.classList.contains('mgr')));
+$('bBack').addEventListener('click',()=>showMgr(false));
+$('bAdd').addEventListener('click',()=>openEd(null));
 
 /* ---------- auto ---------- */
 $('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('ovSet').classList.add('show')});
@@ -387,6 +437,28 @@ for(const o of document.querySelectorAll('.ov'))o.addEventListener('click',e=>{i
 addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.querySelectorAll('.ov'))o.classList.remove('show')});
 
 /* ---------- export en back-up ---------- */
+let dirHandle=null,bakTimer=null;
+function kv(){return new Promise(res=>{try{const q=indexedDB.open('ritten-kv',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+async function kvGet(k){const d=await kv();if(!d)return null;return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
+async function kvSet(k,v){const d=await kv();if(!d)return;d.transaction('kv','readwrite').objectStore('kv').put(v,k)}
+const bakJson=()=>JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten});
+async function writeDir(json){
+  if(!dirHandle)return false;
+  try{let p=await dirHandle.queryPermission({mode:'readwrite'});if(p!=='granted')p=await dirHandle.requestPermission({mode:'readwrite'});if(p!=='granted')return false;
+    for(const name of ['ritten-backup.json','ritten-backup-'+today()+'.json']){const fh=await dirHandle.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(json);await w.close()}
+    return true}catch(e){return false}
+}
+async function autoBackup(){
+  if(auto.autoBak===false||!ritten.length)return;
+  const json=bakJson();
+  if(await writeDir(json)){auto.backup=Date.now();persist();renderBak();return}
+  download('ritten-backup-'+today()+'-'+hm().replace(':','')+'.json',json,'application/json');auto.backup=Date.now();persist();renderBak();
+}
+function autoBackupSoon(){clearTimeout(bakTimer);bakTimer=setTimeout(autoBackup,4000)}
+$('autoBak').addEventListener('change',e=>{auto.autoBak=e.target.checked;persist();renderBak()});
+$('bDir').addEventListener('click',async()=>{try{dirHandle=await window.showDirectoryPicker({mode:'readwrite',id:'ritten'});await kvSet('dir',dirHandle);if(await writeDir(bakJson())){auto.backup=Date.now();persist()}renderBak();flash('Map gekozen. Back-ups komen voortaan in "'+dirHandle.name+'".','bMsg',true)}catch(e){}});
+kvGet('dir').then(h=>{if(h){dirHandle=h;renderBak()}});
+
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 async function shareOrDownload(name,data,type){
   try{const file=new File([data],name,{type});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e.name==='AbortError')return false}
@@ -424,7 +496,8 @@ async function exportModel(model){
 $('bXA').addEventListener('click',()=>exportModel('A'));
 $('bXB').addEventListener('click',()=>exportModel('B'));
 $('bBak').addEventListener('click',async()=>{
-  const json=JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten});
+  const json=bakJson();
+  if(await writeDir(json)){auto.backup=Date.now();persist();renderBak();flash('Back-up opgeslagen in de map.','bMsg',true);return}
   if(await shareOrDownload('ritten-backup-'+today()+'.json',json,'application/json')){auto.backup=Date.now();persist();renderBak();flash('Back-up gemaakt.','bMsg',true)}
 });
 $('bRes').addEventListener('click',()=>$('resFile').click());
