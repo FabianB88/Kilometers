@@ -135,7 +135,7 @@ small{color:var(--mute)}
     <div style="font-size:14px;color:var(--mute)" id="bakInfo"></div>
     <div class="msg" id="bMsg"></div>
   </div>
-  <p class="note">Per rit worden datum, tijden, begin- en eindstand, vertrek- en aankomstadres, soort rit en een eventuele afwijkende route vastgelegd. Een gat tussen twee ritten wordt oranje gemarkeerd. Tik op een rit om hem aan te passen. Adressen komen van OpenStreetMap.</p>
+  <p class="note">Per rit worden datum, tijden, begin- en eindstand, vertrek- en aankomstadres, soort rit en een eventuele afwijkende route vastgelegd. Een gat tussen twee ritten wordt oranje gemarkeerd. Onder de kilometers staat de afstand van de route volgens OpenStreetMap; wijkt de gereden afstand meer dan 10% af, dan kleurt die oranje tot je een afwijkende route invult. Tik op een rit om hem aan te passen.</p>
 </div></section>
 
 <div class="ov" id="ovSet"><div class="sheet" role="dialog" aria-label="Auto">
@@ -216,24 +216,50 @@ function renderForm(){
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' · '+hm(d)}
 $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSoort(b.dataset.v)});
 
-$('bGo').addEventListener('click',()=>{
-  flash('');const o=open();let km=toNum($('km').value);const adr=$('adr').value.trim();
+$('bGo').addEventListener('click',async()=>{
+  flash('');const o=open();let km=toNum($('km').value);
+  if(!loc||Date.now()-loc.t>3*60000){$('bGo').disabled=true;$('bGo').textContent='Locatie vastleggen…';loc=(await getPos(8000))||loc;$('bGo').disabled=false;renderForm()}
+  const adr=$('adr').value.trim();
   if(!o){
     if(km==null&&lastEnd()!=null)km=lastEnd();
     if(km==null){flash('Spreek of typ de kilometerstand.');return}
     const le=lastEnd();
     if(le!=null&&km<le){flash('Deze stand ('+fmt(km)+') is lager dan de vorige eindstand ('+fmt(le)+'). Controleer het getal.');return}
-    saveRit({id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,ts1:Date.now()});
-    clearForm();flash('Rit gestart om '+hm()+'. Goede reis.','msg',true);
+    const r={id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,ts1:Date.now()};
+    saveRit(r);clearForm();flash('Rit gestart om '+hm()+'. Goede reis.','msg',true);
+    if(!adr&&r.g1)fillAdr(r.id,'a1',r.g1);
   }else{
     if(km==null){flash('Spreek of typ de eindstand.');return}
     if(km<o.k1){flash('De eindstand ('+fmt(km)+') is lager dan de beginstand ('+fmt(o.k1)+').');return}
     if(km-o.k1>1500&&!$('bGo').dataset.ok){$('bGo').dataset.ok=1;flash('Dat is een rit van '+fmt(km-o.k1)+' km. Klopt dat? Tik nogmaals op Rit afronden.');return}
     delete $('bGo').dataset.ok;
-    saveRit({...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,ts2:Date.now()});
-    clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
+    const r={...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,ts2:Date.now()};
+    saveRit(r);clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
+    if(!adr&&r.g2)fillAdr(r.id,'a2',r.g2);
+    checkRoute(r.id,true);
   }
 });
+
+/* ---------- routecheck via OpenStreetMap ---------- */
+const DREMPEL=0.10;
+const devOf=r=>r.osm?(kmOf(r)-r.osm)/r.osm:null;
+async function checkRoute(id,tell){
+  const r=ritten.find(x=>x.id===id);if(!r||!r.g1||!r.g2)return;
+  try{
+    const u='https://router.project-osrm.org/route/v1/driving/'+r.g1.lo+','+r.g1.la+';'+r.g2.lo+','+r.g2.la+'?overview=false';
+    const j=await (await fetch(u)).json();
+    if(j.code!=='Ok'||!j.routes?.[0])return;
+    const km=Math.round(j.routes[0].distance/100)/10;
+    const cur=ritten.find(x=>x.id===id);if(!cur)return;
+    saveRit({...cur,osm:km});
+    const d=devOf({...cur,osm:km});
+    if(tell&&km>=2&&d!=null&&Math.abs(d)>DREMPEL)flash('Gereden '+fmt(kmOf(cur))+' km, maar de route volgens OpenStreetMap is '+fmt(km)+' km ('+(d>0?'+':'')+Math.round(d*100)+'%). Klopt de kilometerstand? Reed je om, tik dan op de rit en vul de afwijkende route in.');
+  }catch(e){}
+}
+async function fillAdr(id,key,g){
+  const a=await reverse(g.la,g.lo);if(!a)return;
+  const cur=ritten.find(x=>x.id===id);if(cur&&!cur[key])saveRit({...cur,[key]:a});
+}
 function clearForm(){for(const i of ['km','adr','route','omrij'])$(i).value='';loc=null;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
 $('bCancel').addEventListener('click',()=>{const b=$('bCancel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Rit annuleren'},4000);return}delete b.dataset.sure;b.textContent='Rit annuleren';const o=open();if(o)delRit(o.id)});
 $('km').addEventListener('blur',()=>{const n=toNum($('km').value);if(n!=null)$('km').value=fmt(n)});
@@ -241,20 +267,24 @@ $('km').addEventListener('blur',()=>{const n=toNum($('km').value);if(n!=null)$('
 /* ---------- locatie ---------- */
 let locBusy=false;
 function fmtAdr(a){if(!a)return '';const st=[a.road||a.pedestrian||a.path,a.house_number].filter(Boolean).join(' ');const pl=a.city||a.town||a.village||a.hamlet||a.municipality||'';return [st,pl].filter(Boolean).join(', ')}
-function locate(force){
-  if(!navigator.geolocation||locBusy)return;if(!force&&$('adr').value)return;
+function getPos(timeout=15000){
+  return new Promise(res=>{
+    if(!navigator.geolocation)return res(null);
+    navigator.geolocation.getCurrentPosition(p=>res({la:+p.coords.latitude.toFixed(5),lo:+p.coords.longitude.toFixed(5),acc:Math.round(p.coords.accuracy),t:Date.now()}),()=>res(null),{enableHighAccuracy:true,timeout,maximumAge:30000});
+  });
+}
+async function reverse(la,lo){
+  try{const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo)).json();return fmtAdr(j.address)||null}catch(e){return null}
+}
+async function locate(force){
+  if(locBusy)return;if(!force&&$('adr').value&&loc&&Date.now()-loc.t<3*60000)return;
   locBusy=true;$('adr').placeholder='Locatie ophalen…';
-  navigator.geolocation.getCurrentPosition(async p=>{
-    const {latitude:la,longitude:lo,accuracy:ac}=p.coords;loc={la:+la.toFixed(5),lo:+lo.toFixed(5)};
-    try{
-      const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo);
-      const j=await r.json();const a=fmtAdr(j.address);
-      if(a&&(force||!$('adr').value))$('adr').value=a;
-      $('adr').placeholder='Straat, plaats';
-      if(ac>150)flash('Locatie is onnauwkeurig (ongeveer '+Math.round(ac)+' m). Controleer het adres.');
-    }catch(e){$('adr').placeholder='Geen adres gevonden, typ het zelf'}
-    locBusy=false;
-  },err=>{locBusy=false;$('adr').placeholder=err.code===1?'Locatie niet toegestaan, typ het adres':'Straat, plaats'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  const p=await getPos();locBusy=false;
+  if(!p){$('adr').placeholder='Geen locatie, typ het adres';return}
+  loc=p;const a=await reverse(p.la,p.lo);
+  if(a&&(force||!$('adr').value))$('adr').value=a;
+  $('adr').placeholder=a?'Straat, plaats':'Geen adres gevonden, typ het zelf';
+  if(p.acc>150)flash('Locatie is onnauwkeurig (ongeveer '+p.acc+' m). Controleer het adres.');
 }
 $('bLoc').addEventListener('click',()=>locate(true));
 
@@ -311,6 +341,10 @@ function renderStats(){
    `<div class="stat"><span>Privé ${y}</span><b>${fmt(pY)}</b><span>van 500 km grens bijtelling</span><div class="bar${pY>400?' hot':''}"><i style="width:${Math.min(100,pY/5)}%"></i></div></div>`+
    `<div class="stat"><span>Huidige stand</span><b>${fmt(open()?open().k1:lastEnd())||'–'}</b><span>km</span></div>`;
 }
+function routeTag(r){
+  if(r.osm==null)return '';const d=devOf(r);const off=r.osm>=2&&Math.abs(d)>DREMPEL&&!r.route;
+  return `<br><small style="${off?'color:var(--warn);font-weight:600':''}" title="Route volgens OpenStreetMap">route ${fmt(r.osm)}${off?` (${d>0?'+':''}${Math.round(d*100)}%)`:''}</small>`;
+}
 function renderRitten(){
   const sel=$('fM'),cur=sel.value,ms=months();
   sel.innerHTML='<option value="all">Alle ritten</option>'+ms.map(k=>`<option value="${k}">${esc(mLabel(k))}</option>`).join('');
@@ -320,7 +354,7 @@ function renderRitten(){
     const show=f==='all'||r.datum.startsWith(f);
     if(show&&prev&&r.k1!==prev.k2)rows+=`<tr class="gap"><td colspan="7">Gat van ${fmt(r.k1-prev.k2)} km tussen ${fmt(prev.k2)} en ${fmt(r.k1)}. Ontbreekt er een rit?</td></tr>`;
     prev=r;if(!show)continue;tot+=kmOf(r);n++;
-    rows+=`<tr class="click" data-id="${esc(r.id)}"><td>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}))}<br><small>${esc(r.t1)} tot ${esc(r.t2||'')}</small></td><td>${esc(r.a1)}</td><td>${esc(r.a2)}${r.route?`<br><small>via ${esc(r.route)}</small>`:''}</td><td class="n">${fmt(r.k1)}</td><td class="n">${fmt(r.k2)}</td><td class="n"><b>${fmt(kmOf(r))}</b>${r.omrij?`<br><small>${fmt(r.omrij)} privé</small>`:''}</td><td><span class="tag${r.soort==='privé'?' p':''}">${esc(r.soort)}</span></td></tr>`;
+    rows+=`<tr class="click" data-id="${esc(r.id)}"><td>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}))}<br><small>${esc(r.t1)} tot ${esc(r.t2||'')}</small></td><td>${esc(r.a1)}</td><td>${esc(r.a2)}${r.route?`<br><small>via ${esc(r.route)}</small>`:''}</td><td class="n">${fmt(r.k1)}</td><td class="n">${fmt(r.k2)}</td><td class="n"><b>${fmt(kmOf(r))}</b>${r.omrij?`<br><small>${fmt(r.omrij)} privé</small>`:''}${routeTag(r)}</td><td><span class="tag${r.soort==='privé'?' p':''}">${esc(r.soort)}</span></td></tr>`;
   }
   $('tRit').innerHTML=n?`<table class="stack"><thead><tr><th>Datum</th><th>Van</th><th>Naar</th><th class="n">Begin</th><th class="n">Eind</th><th class="n">Km</th><th>Soort</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">${n} ritten</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`:'<div class="empty">Nog geen afgeronde ritten in deze periode.</div>';
 }
@@ -357,8 +391,8 @@ async function shareOrDownload(name,data,type){
 $('bCsv').addEventListener('click',()=>{
   const f=$('fM').value,rs=done().filter(r=>f==='all'||r.datum.startsWith(f));
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['Merk','Type','Kenteken','Bestuurder','Datum','Vertrektijd','Aankomsttijd','Beginstand','Eindstand','Km','Vertrekadres','Aankomstadres','Soort','Afwijkende route','Privé-omrijkm'];
-  const csv='\ufeff'+[head.map(q).join(';'),...rs.map(r=>[auto.merk,auto.type,auto.kenteken,auto.naam,r.datum,r.t1,r.t2,r.k1,r.k2,kmOf(r),r.a1,r.a2,r.soort,r.route,r.omrij||0].map(q).join(';'))].join('\r\n');
+  const head=['Merk','Type','Kenteken','Bestuurder','Datum','Vertrektijd','Aankomsttijd','Beginstand','Eindstand','Km','Vertrekadres','Aankomstadres','Soort','Afwijkende route','Privé-omrijkm','Route OpenStreetMap km','Afwijking %'];
+  const csv='\ufeff'+[head.map(q).join(';'),...rs.map(r=>[auto.merk,auto.type,auto.kenteken,auto.naam,r.datum,r.t1,r.t2,r.k1,r.k2,kmOf(r),r.a1,r.a2,r.soort,r.route,r.omrij||0,r.osm??'',r.osm?Math.round(devOf(r)*100):''].map(q).join(';'))].join('\r\n');
   download('rittenregistratie-'+(f==='all'?'alles':f)+'.csv',csv,'text/csv');
 });
 $('bBak').addEventListener('click',async()=>{
