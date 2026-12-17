@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rittenregistratie</title>
+<meta name="description" content="Rittenregistratie voor de zakelijke auto: kilometerstand inspreken, adres via GPS, datum en tijd automatisch.">
+<meta name="theme-color" content="#5c7a5a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#141713);--card:light-dark(#ffffff,#1d221c);--ink:light-dark(#1f2a1e,#e8ede6);--mute:light-dark(#66705f,#9aa596);--line:light-dark(#e6e1d6,#2d352b);--sage:light-dark(#5c7a5a,#8fb08c);--sage-d:light-dark(#46613f,#a9c7a5);--soft:light-dark(#e8efe5,#253024);--warn:light-dark(#b4531f,#f0a172);--warn-s:light-dark(#fbeee5,#3a2a20)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1}button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--sage) 45%,transparent);outline-offset:1px}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:600}
+.pri{background:var(--sage);border-color:var(--sage);color:#fff}.ghost{background:transparent}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px;font-weight:500}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+
+header{background:var(--sage);color:#fff}
+header .wrap{display:flex;align-items:center;gap:12px;justify-content:space-between;padding-block:14px;flex-wrap:wrap}
+header h1{font-size:22px;font-weight:800}#sync{font-size:13px;opacity:.85}
+.car{display:flex;gap:8px;align-items:center}
+.plate{background:#f5c400;color:#111;font-weight:800;letter-spacing:.04em;border-radius:6px;padding:3px 10px;font-size:14px;border-left:10px solid #1d3f9e}
+header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff}
+
+.greet{background:var(--sage);color:#fff}
+.greet .wrap{padding-top:4px;padding-bottom:22px}
+.greet h2{font-size:clamp(30px,7vw,44px);font-weight:800;letter-spacing:-.01em}
+.quote{margin:12px 0 0;max-width:62ch}
+.quote p{margin:0;font-size:17px;line-height:1.45;font-style:italic;opacity:.95}
+.quote cite{display:block;margin-top:6px;font-size:13px;font-style:normal;opacity:.75}
+.hero{background:linear-gradient(var(--sage) 0 70px,transparent 70px)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(30,40,30,.08)}
+.phase{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.phase h2{font-size:30px;font-weight:800}.clock{font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+.since{margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:76px;margin-top:16px;font-size:20px;border-radius:14px}
+.big svg{width:28px;height:28px}.big.on{background:var(--warn);border-color:var(--warn);color:#fff}
+.heard{margin-top:8px;font-size:14px;color:var(--mute);min-height:1.2em;text-align:center}.heard b{color:var(--ink);font-weight:500}
+.kmin{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;padding:10px 14px}
+.adrrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.adrrow button{width:48px;padding:0;display:grid;place-items:center}.adrrow svg{width:22px;height:22px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.seg{display:flex;gap:6px;margin-top:4px}.seg button{flex:1}
+.seg button[aria-pressed=true]{background:var(--soft);border-color:var(--sage);color:var(--sage-d)}
+.msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--warn-s);color:var(--warn);font-size:14px;display:none}.msg.show{display:block}
+.msg.ok{background:var(--soft);color:var(--sage-d)}
+.acts{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.acts .pri{flex:1;min-height:56px;font-size:18px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--sage-d);font-weight:600;font-size:14px;min-height:32px}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:6px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat b{display:block;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}.stat span{font-size:13px;color:var(--mute)}
+.bar{height:8px;border-radius:9px;background:var(--soft);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--sage)}.bar.hot i{background:var(--warn)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px}
+.head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.head h2{font-size:20px;font-weight:700}.tools{display:flex;gap:8px;flex-wrap:wrap}.tools select{width:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right}
+tr.click{cursor:pointer}tr.click:hover{background:var(--soft)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;background:var(--soft);color:var(--sage-d);font-weight:600}.tag.p{background:var(--warn-s);color:var(--warn)}
+.gap td{background:var(--warn-s);color:var(--warn);font-size:13px;padding:6px 8px}
+.empty{color:var(--mute);padding:18px 4px}tfoot td{font-weight:700;border-bottom:0}
+small{color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:14px 2px 30px}
+
+.ov{position:fixed;inset:0;background:rgba(10,15,10,.45);display:none;align-items:flex-end;justify-content:center;z-index:9;padding:10px}.ov.show{display:flex}
+.sheet{background:var(--card);border-radius:18px;padding:20px;width:100%;max-width:560px;max-height:92vh;overflow:auto}.sheet h3{font-size:20px}
+@media(min-width:700px){.ov{align-items:center}}
+.del{color:var(--warn);border-color:var(--warn)}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <div><h1>Rittenregistratie</h1><div id="sync">Opgeslagen op dit apparaat</div></div>
+  <div class="car"><span class="plate" id="plate">KENTEKEN</span><button id="bSet" type="button">Auto</button></div>
+</div></header>
+
+<section class="greet"><div class="wrap">
+  <h2 id="hallo">Goedemorgen Gaico</h2>
+  <blockquote class="quote"><p id="qT"></p><cite id="qA"></cite></blockquote>
+</div></section>
+
+<section class="hero"><div class="wrap"><div class="panel">
+  <div class="phase"><h2 id="phT">Vertrek</h2><span class="clock" id="clock"></span></div>
+  <div class="since" id="since" hidden></div>
+
+  <button class="big pri" id="bMic" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Spreek de kilometerstand in</span></button>
+  <div class="heard" id="heard">Zeg bijvoorbeeld: 45.230, of: 45.230 privé</div>
+
+  <div class="grid2">
+    <div><label for="km" id="kmL">Kilometerstand bij vertrek</label><input id="km" class="kmin" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+    <div><label for="adr" id="adrL">Vertrekadres</label><div class="adrrow"><input id="adr" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div></div>
+  </div>
+  <datalist id="adrs"></datalist>
+  <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
+
+  <details id="extra" hidden><summary>Afwijkende route of privé-omrijden</summary>
+    <div class="grid2">
+      <div><label for="route">Gereden route (als die afwijkt)</label><input id="route" autocomplete="off"></div>
+      <div><label for="omrij">Privé-omrijkilometers</label><input id="omrij" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+    </div>
+  </details>
+
+  <div class="msg" id="msg"></div>
+  <div class="acts"><button class="pri" id="bGo" type="button">Start rit</button><button class="ghost" id="bCancel" type="button" hidden>Rit annuleren</button></div>
+</div></div></section>
+
+<section><div class="wrap"><div class="stats" id="stats"></div></div></section>
+
+<section><div class="wrap">
+  <div class="card">
+    <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bCsv" type="button">Excel (CSV)</button></div></div>
+    <div id="tRit"></div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Per maand</h2></div>
+    <div id="tMnd"></div>
+  </div>
+  <div class="card">
+    <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Back-up maken</button><button id="bRes" type="button">Terugzetten</button></div></div>
+    <input type="file" id="resFile" accept=".json,application/json" hidden>
+    <div style="font-size:14px;color:var(--mute)" id="bakInfo"></div>
+    <div class="msg" id="bMsg"></div>
+  </div>
+  <p class="note">Per rit worden datum, tijden, begin- en eindstand, vertrek- en aankomstadres, soort rit en een eventuele afwijkende route vastgelegd. Een gat tussen twee ritten wordt oranje gemarkeerd. Tik op een rit om hem aan te passen. Adressen komen van OpenStreetMap.</p>
+</div></section>
+
+<div class="ov" id="ovSet"><div class="sheet" role="dialog" aria-label="Auto">
+  <h3>Auto</h3>
+  <div class="grid2">
+    <div><label for="sMerk">Merk</label><input id="sMerk" autocomplete="off"></div>
+    <div><label for="sType">Type</label><input id="sType" autocomplete="off"></div>
+    <div><label for="sKent">Kenteken</label><input id="sKent" autocomplete="off" placeholder="AB-123-C"></div>
+    <div><label for="sStart">Auto in gebruik sinds</label><input id="sStart" type="date"></div>
+    <div><label for="sNaam">Bestuurder</label><input id="sNaam" autocomplete="name" placeholder="Gaico van Woerkom"></div>
+  </div>
+  <div class="acts"><button class="pri" id="sSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Sluiten</button></div>
+</div></div>
+
+<div class="ov" id="ovEd"><div class="sheet" role="dialog" aria-label="Rit aanpassen">
+  <h3>Rit aanpassen</h3>
+  <div class="grid2">
+    <div><label for="eDat">Datum</label><input id="eDat" type="date"></div>
+    <div><label for="eSrt">Soort</label><select id="eSrt"><option>zakelijk</option><option>privé</option></select></div>
+    <div><label for="eT1">Vertrektijd</label><input id="eT1" type="time"></div>
+    <div><label for="eT2">Aankomsttijd</label><input id="eT2" type="time"></div>
+    <div><label for="eK1">Beginstand</label><input id="eK1" inputmode="numeric"></div>
+    <div><label for="eK2">Eindstand</label><input id="eK2" inputmode="numeric"></div>
+    <div><label for="eA1">Vertrekadres</label><input id="eA1" list="adrs"></div>
+    <div><label for="eA2">Aankomstadres</label><input id="eA2" list="adrs"></div>
+    <div><label for="eRt">Afwijkende route</label><input id="eRt"></div>
+    <div><label for="eOm">Privé-omrijkm</label><input id="eOm" inputmode="numeric"></div>
+  </div>
+  <div class="msg" id="eMsg"></div>
+  <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
+</div></div>
+
+<script>
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const hm=(d=new Date())=>pad(d.getHours())+':'+pad(d.getMinutes());
+const fmt=n=>n==null||n===''||isNaN(n)?'':Number(n).toLocaleString('nl-NL');
+const toNum=v=>{const s=String(v??'').replace(/[^\d]/g,'');return s?parseInt(s,10):null};
+const MND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+const mLabel=k=>{const [y,m]=k.split('-');return MND[+m-1]+' '+y};
+const uid=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const LK='rittenreg.v1';
+let ritten=[],auto={},soort='zakelijk',loc=null;
+
+/* ---------- opslag ---------- */
+function load(){try{const o=JSON.parse(localStorage.getItem(LK)||'{}');ritten=Array.isArray(o.ritten)?o.ritten:[];auto=o.auto||{}}catch(e){}}
+function persist(){try{localStorage.setItem(LK,JSON.stringify({ritten,auto}))}catch(e){flash('Opslaan op dit apparaat lukte niet.')}}
+function saveRit(r){const i=ritten.findIndex(x=>x.id===r.id);if(i<0)ritten.push(r);else ritten[i]=r;persist();render()}
+function delRit(id){ritten=ritten.filter(x=>x.id!==id);persist();render()}
+try{navigator.storage?.persist?.()}catch(e){}
+
+/* ---------- afgeleiden ---------- */
+const sorted=()=>[...ritten].sort((a,b)=>(a.datum+a.t1).localeCompare(b.datum+b.t1)||(a.k1-b.k1));
+const open=()=>ritten.find(r=>r.status==='open');
+const done=()=>sorted().filter(r=>r.status!=='open');
+const kmOf=r=>r.k2!=null&&r.k1!=null?r.k2-r.k1:0;
+const lastEnd=()=>{const d=done();return d.length?d[d.length-1].k2:null};
+const priveKm=r=>r.soort==='privé'?kmOf(r):(+r.omrij||0);
+const zakKm=r=>kmOf(r)-priveKm(r);
+
+/* ---------- formulier ---------- */
+function setSoort(v){soort=v;for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+function flash(t,el='msg',good){const m=$(el);m.textContent=t||'';m.classList.toggle('show',!!t);m.classList.toggle('ok',!!good)}
+function renderForm(){
+  const o=open();
+  $('phT').textContent=o?'Aankomst':'Vertrek';
+  $('kmL').textContent=o?'Kilometerstand bij aankomst':'Kilometerstand bij vertrek';
+  $('adrL').textContent=o?'Aankomstadres':'Vertrekadres';
+  $('bGo').textContent=o?'Rit afronden':'Start rit';
+  $('bCancel').hidden=!o;$('extra').hidden=!o;$('since').hidden=!o;
+  if(o){$('since').textContent='Onderweg sinds '+o.t1+' vanaf '+(o.a1||'onbekend adres')+', beginstand '+fmt(o.k1)+' km ('+o.soort+')';setSoort(o.soort);$('km').placeholder=fmt(o.k1)}
+  else $('km').placeholder=lastEnd()!=null?fmt(lastEnd()):'0';
+}
+function tick(){const d=new Date();$('clock').textContent=d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' · '+hm(d)}
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSoort(b.dataset.v)});
+
+$('bGo').addEventListener('click',()=>{
+  flash('');const o=open();let km=toNum($('km').value);const adr=$('adr').value.trim();
+  if(!o){
+    if(km==null&&lastEnd()!=null)km=lastEnd();
+    if(km==null){flash('Spreek of typ de kilometerstand.');return}
+    const le=lastEnd();
+    if(le!=null&&km<le){flash('Deze stand ('+fmt(km)+') is lager dan de vorige eindstand ('+fmt(le)+'). Controleer het getal.');return}
+    saveRit({id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,ts1:Date.now()});
+    clearForm();flash('Rit gestart om '+hm()+'. Goede reis.','msg',true);
+  }else{
+    if(km==null){flash('Spreek of typ de eindstand.');return}
+    if(km<o.k1){flash('De eindstand ('+fmt(km)+') is lager dan de beginstand ('+fmt(o.k1)+').');return}
+    if(km-o.k1>1500&&!$('bGo').dataset.ok){$('bGo').dataset.ok=1;flash('Dat is een rit van '+fmt(km-o.k1)+' km. Klopt dat? Tik nogmaals op Rit afronden.');return}
+    delete $('bGo').dataset.ok;
+    saveRit({...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,ts2:Date.now()});
+    clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
+  }
+});
+function clearForm(){for(const i of ['km','adr','route','omrij'])$(i).value='';loc=null;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
+$('bCancel').addEventListener('click',()=>{const b=$('bCancel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Rit annuleren'},4000);return}delete b.dataset.sure;b.textContent='Rit annuleren';const o=open();if(o)delRit(o.id)});
+$('km').addEventListener('blur',()=>{const n=toNum($('km').value);if(n!=null)$('km').value=fmt(n)});
+
+/* ---------- locatie ---------- */
+let locBusy=false;
+function fmtAdr(a){if(!a)return '';const st=[a.road||a.pedestrian||a.path,a.house_number].filter(Boolean).join(' ');const pl=a.city||a.town||a.village||a.hamlet||a.municipality||'';return [st,pl].filter(Boolean).join(', ')}
+function locate(force){
+  if(!navigator.geolocation||locBusy)return;if(!force&&$('adr').value)return;
+  locBusy=true;$('adr').placeholder='Locatie ophalen…';
+  navigator.geolocation.getCurrentPosition(async p=>{
+    const {latitude:la,longitude:lo,accuracy:ac}=p.coords;loc={la:+la.toFixed(5),lo:+lo.toFixed(5)};
+    try{
+      const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo);
+      const j=await r.json();const a=fmtAdr(j.address);
+      if(a&&(force||!$('adr').value))$('adr').value=a;
+      $('adr').placeholder='Straat, plaats';
+      if(ac>150)flash('Locatie is onnauwkeurig (ongeveer '+Math.round(ac)+' m). Controleer het adres.');
+    }catch(e){$('adr').placeholder='Geen adres gevonden, typ het zelf'}
+    locBusy=false;
+  },err=>{locBusy=false;$('adr').placeholder=err.code===1?'Locatie niet toegestaan, typ het adres':'Straat, plaats'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+$('bLoc').addEventListener('click',()=>locate(true));
+
+/* ---------- spraak ---------- */
+const NW={nul:0,een:1,'één':1,twee:2,drie:3,vier:4,vijf:5,zes:6,zeven:7,acht:8,negen:9,tien:10,elf:11,twaalf:12,dertien:13,veertien:14,vijftien:15,zestien:16,zeventien:17,achttien:18,negentien:19,twintig:20,dertig:30,veertig:40,vijftig:50,zestig:60,zeventig:70,tachtig:80,negentig:90,honderd:100,duizend:1000,en:-1};
+const KEYS=Object.keys(NW).sort((a,b)=>b.length-a.length);
+const NRE=new RegExp('(?:'+KEYS.join('|')+')','y');
+const RUNRE=new RegExp('(?:(?:'+KEYS.join('|')+')[\\s-]*)+','g');
+function wordsToNum(run){
+  const s=run.replace(/[\s-]+/g,'');let i=0,total=0,cur=0,pend=0,any=false;
+  while(i<s.length){NRE.lastIndex=i;const m=NRE.exec(s);if(!m)return null;i=NRE.lastIndex;const v=NW[m[0]];
+    if(v===-1)continue;any=true;
+    if(v<10)pend=pend?pend*10+v:v;
+    else if(v<20)cur+=v;
+    else if(v<100){cur+=v+pend;pend=0}
+    else if(v===100){cur=((cur+pend)||1)*100;pend=0}
+    else{total+=((cur+pend)||1)*1000;cur=0;pend=0}}
+  return any?total+cur+pend:null;
+}
+function parseKm(t){
+  const s=t.toLowerCase().replace(/(\d)[.\s,](?=\d{3}\b)/g,'$1');
+  const d=s.match(/\d{3,7}/g);if(d)return parseInt(d.sort((a,b)=>b.length-a.length)[0],10);
+  let best=null;for(const r of s.match(RUNRE)||[]){const n=wordsToNum(r);if(n!=null&&n>=100&&(best==null||n>best))best=n}
+  return best;
+}
+function applySpeech(t){
+  const k=parseKm(t);if(k!=null)$('km').value=fmt(k);
+  if(/\bpriv[eé]\b/i.test(t))setSoort('privé');else if(/zakelijk/i.test(t))setSoort('zakelijk');
+  const am=t.match(/\b(?:naar|vanaf|vanuit|adres)\s+([^,.\d][^,.]*?)(?=\s*(?:,|\.|$|\bzakelijk\b|\bpriv[eé]\b))/i);if(am)$('adr').value=am[1].trim();
+  $('heard').innerHTML='Gehoord: <b>'+esc(t)+'</b>'+(k==null?' (geen kilometerstand herkend)':'');
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,listening=false;
+$('bMic').addEventListener('click',()=>{
+  if(!SR){flash('Deze browser kan geen spraak herkennen. Open de app in Chrome, of typ de stand in.');$('km').focus();return}
+  if(listening){rec?.stop();return}
+  rec=new SR();rec.lang='nl-NL';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
+  let fin='';
+  rec.onstart=()=>{listening=true;$('bMic').classList.add('on');$('bMic').querySelector('span').textContent='Luistert… tik om te stoppen';flash('')};
+  rec.onresult=e=>{let tmp='';fin='';for(const r of e.results){if(r.isFinal)fin+=r[0].transcript;else tmp+=r[0].transcript}$('heard').innerHTML='Ik hoor: <b>'+esc(fin||tmp)+'</b>'};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')flash('Microfoon niet toegestaan. Sta hem toe via het slotje naast het adres in Chrome, of typ de stand.');else if(e.error==='no-speech')flash('Ik hoorde niets. Probeer het nog eens.');else if(e.error==='network')flash('Spraakherkenning heeft internet nodig. Typ de stand in.')};
+  rec.onend=()=>{listening=false;$('bMic').classList.remove('on');$('bMic').querySelector('span').textContent='Spreek de kilometerstand in';if(fin)applySpeech(fin)};
+  try{rec.start()}catch(e){flash('Spraak starten lukte niet. Typ de stand in.')}
+});
+
+/* ---------- tabellen ---------- */
+function months(){const s=new Set(done().map(r=>r.datum.slice(0,7)));s.add(today().slice(0,7));return [...s].sort().reverse()}
+function renderStats(){
+  const ym=today().slice(0,7),y=today().slice(0,4),d=done();
+  const m=d.filter(r=>r.datum.startsWith(ym)),yr=d.filter(r=>r.datum.startsWith(y));
+  const pY=yr.reduce((a,r)=>a+priveKm(r),0);
+  $('stats').innerHTML=
+   `<div class="stat"><span>Zakelijk deze maand</span><b>${fmt(m.reduce((a,r)=>a+zakKm(r),0))}</b><span>km in ${m.length} ritten</span></div>`+
+   `<div class="stat"><span>Totaal ${y}</span><b>${fmt(yr.reduce((a,r)=>a+kmOf(r),0))}</b><span>km in ${yr.length} ritten</span></div>`+
+   `<div class="stat"><span>Privé ${y}</span><b>${fmt(pY)}</b><span>van 500 km grens bijtelling</span><div class="bar${pY>400?' hot':''}"><i style="width:${Math.min(100,pY/5)}%"></i></div></div>`+
+   `<div class="stat"><span>Huidige stand</span><b>${fmt(open()?open().k1:lastEnd())||'–'}</b><span>km</span></div>`;
+}
+function renderRitten(){
+  const sel=$('fM'),cur=sel.value,ms=months();
+  sel.innerHTML='<option value="all">Alle ritten</option>'+ms.map(k=>`<option value="${k}">${esc(mLabel(k))}</option>`).join('');
+  sel.value=ms.includes(cur)||cur==='all'?cur:ms[0];
+  const f=sel.value;let rows='',prev=null,tot=0,n=0;
+  for(const r of done()){
+    const show=f==='all'||r.datum.startsWith(f);
+    if(show&&prev&&r.k1!==prev.k2)rows+=`<tr class="gap"><td colspan="7">Gat van ${fmt(r.k1-prev.k2)} km tussen ${fmt(prev.k2)} en ${fmt(r.k1)}. Ontbreekt er een rit?</td></tr>`;
+    prev=r;if(!show)continue;tot+=kmOf(r);n++;
+    rows+=`<tr class="click" data-id="${esc(r.id)}"><td>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}))}<br><small>${esc(r.t1)} tot ${esc(r.t2||'')}</small></td><td>${esc(r.a1)}</td><td>${esc(r.a2)}${r.route?`<br><small>via ${esc(r.route)}</small>`:''}</td><td class="n">${fmt(r.k1)}</td><td class="n">${fmt(r.k2)}</td><td class="n"><b>${fmt(kmOf(r))}</b>${r.omrij?`<br><small>${fmt(r.omrij)} privé</small>`:''}</td><td><span class="tag${r.soort==='privé'?' p':''}">${esc(r.soort)}</span></td></tr>`;
+  }
+  $('tRit').innerHTML=n?`<table class="stack"><thead><tr><th>Datum</th><th>Van</th><th>Naar</th><th class="n">Begin</th><th class="n">Eind</th><th class="n">Km</th><th>Soort</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">${n} ritten</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot></table>`:'<div class="empty">Nog geen afgeronde ritten in deze periode.</div>';
+}
+function renderMaand(){
+  const g={};for(const r of done()){const k=r.datum.slice(0,7);const x=g[k]??={n:0,z:0,p:0,a:null,b:null};x.n++;x.z+=zakKm(r);x.p+=priveKm(r);x.a=x.a==null?r.k1:Math.min(x.a,r.k1);x.b=x.b==null?r.k2:Math.max(x.b,r.k2)}
+  const ks=Object.keys(g).sort().reverse();
+  $('tMnd').innerHTML=ks.length?`<table class="stack"><thead><tr><th>Maand</th><th class="n">Ritten</th><th class="n">Zakelijk km</th><th class="n">Privé km</th><th class="n">Totaal km</th><th class="n">Tellerstand</th></tr></thead><tbody>${ks.map(k=>{const x=g[k];return `<tr><td>${esc(mLabel(k))}</td><td class="n">${x.n}</td><td class="n">${fmt(x.z)}</td><td class="n">${fmt(x.p)}</td><td class="n"><b>${fmt(x.z+x.p)}</b></td><td class="n">${fmt(x.a)} tot ${fmt(x.b)}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Het maandoverzicht vult zich vanzelf.</div>';
+}
+function renderAdrs(){const s=new Set();for(const r of ritten){if(r.a1)s.add(r.a1);if(r.a2)s.add(r.a2)}$('adrs').innerHTML=[...s].map(a=>`<option value="${esc(a)}">`).join('')}
+function renderBak(){const t=auto.backup?'Laatste back-up: '+new Date(auto.backup).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'.':'Nog geen back-up gemaakt.';const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').textContent=t+' Je ritten staan alleen op deze telefoon. Maak elke week een back-up en bewaar het bestand, bijvoorbeeld in Google Drive of je mail.';$('bakInfo').style.color=old&&done().length?'var(--warn)':''}
+function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderBak()}
+$('fM').addEventListener('change',renderRitten);
+
+/* ---------- bewerken ---------- */
+let edId=null;
+$('tRit').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const r=ritten.find(x=>x.id===tr.dataset.id);if(!r)return;edId=r.id;
+  $('eDat').value=r.datum;$('eSrt').value=r.soort;$('eT1').value=r.t1||'';$('eT2').value=r.t2||'';$('eK1').value=r.k1??'';$('eK2').value=r.k2??'';$('eA1').value=r.a1||'';$('eA2').value=r.a2||'';$('eRt').value=r.route||'';$('eOm').value=r.omrij||'';flash('','eMsg');$('eDel').textContent='Verwijderen';delete $('eDel').dataset.sure;$('ovEd').classList.add('show')});
+$('eSave').addEventListener('click',()=>{const r=ritten.find(x=>x.id===edId);if(!r)return;const k1=toNum($('eK1').value),k2=toNum($('eK2').value);if(k1==null||k2==null||k2<k1){flash('De eindstand moet hoger zijn dan de beginstand.','eMsg');return}
+  saveRit({...r,datum:$('eDat').value||r.datum,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,bewerkt:Date.now()});$('ovEd').classList.remove('show')});
+$('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show')});
+
+/* ---------- auto ---------- */
+$('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('ovSet').classList.add('show')});
+$('sSave').addEventListener('click',()=>{auto={...auto,merk:$('sMerk').value.trim(),type:$('sType').value.trim(),kenteken:$('sKent').value.trim().toUpperCase(),sinds:$('sStart').value,naam:$('sNaam').value.trim()};persist();render();greet();$('ovSet').classList.remove('show')});
+for(const o of document.querySelectorAll('.ov'))o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))o.classList.remove('show')});
+addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.querySelectorAll('.ov'))o.classList.remove('show')});
+
+/* ---------- export en back-up ---------- */
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+async function shareOrDownload(name,data,type){
+  try{const file=new File([data],name,{type});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e.name==='AbortError')return false}
+  download(name,data,type);return true;
+}
+$('bCsv').addEventListener('click',()=>{
+  const f=$('fM').value,rs=done().filter(r=>f==='all'||r.datum.startsWith(f));
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const head=['Merk','Type','Kenteken','Bestuurder','Datum','Vertrektijd','Aankomsttijd','Beginstand','Eindstand','Km','Vertrekadres','Aankomstadres','Soort','Afwijkende route','Privé-omrijkm'];
+  const csv='\ufeff'+[head.map(q).join(';'),...rs.map(r=>[auto.merk,auto.type,auto.kenteken,auto.naam,r.datum,r.t1,r.t2,r.k1,r.k2,kmOf(r),r.a1,r.a2,r.soort,r.route,r.omrij||0].map(q).join(';'))].join('\r\n');
+  download('rittenregistratie-'+(f==='all'?'alles':f)+'.csv',csv,'text/csv');
+});
+$('bBak').addEventListener('click',async()=>{
+  const json=JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten});
+  if(await shareOrDownload('ritten-backup-'+today()+'.json',json,'application/json')){auto.backup=Date.now();persist();renderBak();flash('Back-up gemaakt.','bMsg',true)}
+});
+$('bRes').addEventListener('click',()=>$('resFile').click());
+$('resFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const o=JSON.parse(await f.text());if(!Array.isArray(o.ritten))throw 0;let n=0;
+    for(const r of o.ritten){if(!r||!r.id||ritten.some(x=>x.id===r.id)||!/^\d{4}-\d\d-\d\d$/.test(r.datum||''))continue;
+      ritten.push({id:String(r.id),status:r.status==='open'?'open':'klaar',datum:r.datum,t1:String(r.t1||''),t2:String(r.t2||''),k1:toNum(r.k1),k2:toNum(r.k2),a1:String(r.a1||''),a2:String(r.a2||''),soort:r.soort==='privé'?'privé':'zakelijk',route:String(r.route||''),omrij:toNum(r.omrij)||0});n++}
+    if(o.auto&&!auto.kenteken)auto={merk:String(o.auto.merk||''),type:String(o.auto.type||''),kenteken:String(o.auto.kenteken||''),sinds:String(o.auto.sinds||''),naam:String(o.auto.naam||'')};
+    persist();render();flash(n+' ritten teruggezet.','bMsg',true)
+  }catch(err){flash('Dit bestand is geen back-up van de rittenregistratie.','bMsg')}
+});
+
+/* ---------- begroeting en quote van de dag ---------- */
+const QUOTES=[
+['We zijn een manier voor de kosmos om zichzelf te kennen.','Carl Sagan'],
+['De kosmos zit in ons. We zijn gemaakt van sterrenstof.','Carl Sagan'],
+['Kijk nog eens naar die stip. Dat is hier. Dat is thuis. Dat zijn wij.','Carl Sagan, over de foto Pale Blue Dot'],
+['Astronomie is een nederige en karaktervormende ervaring.','Carl Sagan'],
+['Een kleine stap voor een mens, een reuzensprong voor de mensheid.','Neil Armstrong, op de maan'],
+['Prachtige verlatenheid.','Buzz Aldrin, over het maanlandschap'],
+['We kwamen helemaal hierheen om de maan te verkennen, en het belangrijkste dat we ontdekten was de aarde.','Bill Anders, astronaut Apollo 8'],
+['Kijk omhoog naar de sterren en niet naar je voeten.','Stephen Hawking'],
+['Hoe moeilijk het leven ook lijkt, er is altijd iets wat je kunt doen en waarin je kunt slagen.','Stephen Hawking'],
+['Als ik verder heb gezien, is dat omdat ik op de schouders van reuzen stond.','Isaac Newton'],
+['Hoe moeilijk kan het zijn.','Fabian Berndsen, 2026'],
+['En toch beweegt zij.','Toegeschreven aan Galileo Galilei'],
+['Niets in het leven hoeft gevreesd te worden, het hoeft alleen begrepen te worden.','Marie Curie'],
+['Het leven is als fietsen. Om in balans te blijven, moet je blijven bewegen.','Albert Einstein'],
+['Het belangrijkste is niet ophouden met vragen stellen.','Albert Einstein'],
+['Fantasie is belangrijker dan kennis.','Albert Einstein'],
+['Wie de schoonheid van de aarde overdenkt, vindt krachtbronnen die blijven zolang het leven duurt.','Rachel Carson'],
+['Bij elke wandeling in de natuur krijg je veel meer dan je zoekt.','John Muir'],
+['Neem het tempo van de natuur over: haar geheim is geduld.','Ralph Waldo Emerson'],
+['Wat je doet maakt verschil, en je moet beslissen wat voor verschil je wilt maken.','Jane Goodall'],
+['We erven de aarde niet van onze voorouders, we lenen haar van onze kinderen.','Spreekwoord'],
+['Niemand stapt twee keer in dezelfde rivier.','Herakleitos'],
+['Een leven zonder onderzoek is het leven niet waard.','Socrates'],
+['Een reis van duizend mijl begint met één stap.','Lao Tzu'],
+['Niet de dingen zelf verontrusten ons, maar onze meningen erover.','Epictetus'],
+['Het geluk van je leven hangt af van de kwaliteit van je gedachten.','Marcus Aurelius'],
+['Het is niet zo dat we weinig tijd hebben, maar dat we er veel van verspillen.','Seneca'],
+['Moeilijkheden versterken de geest, zoals arbeid het lichaam.','Seneca'],
+['Het leven kan alleen achterwaarts begrepen worden, maar moet voorwaarts geleefd worden.','Søren Kierkegaard'],
+['Als we een situatie niet langer kunnen veranderen, worden we uitgedaagd onszelf te veranderen.','Viktor Frankl'],
+['We zijn wat we herhaaldelijk doen. Uitmuntendheid is dus geen daad, maar een gewoonte.','Will Durant'],
+['In drie woorden kan ik samenvatten wat ik over het leven heb geleerd: het gaat door.','Robert Frost'],
+['Het lijkt altijd onmogelijk, totdat het gedaan is.','Nelson Mandela'],
+['Je ziet alleen goed met je hart. Het wezenlijke is onzichtbaar voor de ogen.','Antoine de Saint-Exupéry, De kleine prins']
+];
+function greet(){
+  const d=new Date(),h=d.getHours();
+  const naam=(auto.naam||'Gaico').trim().split(/\s+/)[0];
+  $('hallo').textContent=(h<6?'Goedenacht ':h<12?'Goedemorgen ':h<18?'Goedemiddag ':'Goedenavond ')+naam;
+  const dag=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(2026,0,1))/864e5);
+  const [t,a]=QUOTES[((dag%QUOTES.length)+QUOTES.length)%QUOTES.length];
+  $('qT').textContent='“'+t+'”';$('qA').textContent=a;
+}
+
+/* ---------- start ---------- */
+load();render();greet();setInterval(greet,60000);tick();setInterval(tick,15000);locate();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(!$('adr').value)locate()}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
