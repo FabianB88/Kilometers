@@ -138,10 +138,6 @@ small{color:var(--mute)}
     <div style="font-size:14px;color:var(--mute)" id="bakInfo"></div>
     <div class="msg" id="bMsg"></div>
   </div>
-  <div class="card">
-    <div class="head"><h2>App</h2><div class="tools"><button id="bUpd" type="button">App vernieuwen</button></div></div>
-    <div style="font-size:14px;color:var(--mute)">Versie <span id="ver"></span>. Vernieuwen haalt de nieuwste versie op. Je ritten blijven gewoon staan.</div>
-  </div>
   <p class="note">Per rit worden datum, tijden, begin- en eindstand, vertrek- en aankomstadres, soort rit en een eventuele afwijkende route vastgelegd. Een gat tussen twee ritten wordt oranje gemarkeerd. Onder de kilometers staat de afstand van de route volgens OpenStreetMap; wijkt de gereden afstand meer dan 10% af, dan kleurt die oranje tot je een afwijkende route invult. Tik op een rit om hem aan te passen.</p>
 </div></section>
 
@@ -488,19 +484,14 @@ function greet(){
   $('qT').textContent='“'+t+'”';$('qA').textContent=a;
 }
 
-/* ---------- vernieuwen ---------- */
-const VERSIE='17 dec 2026 (4)';
-$('ver').textContent=VERSIE;
-$('bUpd').addEventListener('click',async()=>{
-  $('bUpd').disabled=true;$('bUpd').textContent='Vernieuwen…';
-  try{const rs=await navigator.serviceWorker?.getRegistrations?.()||[];for(const r of rs)await r.unregister();const ks=await caches?.keys?.()||[];for(const k of ks)await caches.delete(k)}catch(e){}
-  location.replace(location.pathname+'?v='+Date.now());
-});
-
 /* ---------- start ---------- */
 load();render();greet();setInterval(greet,60000);tick();setInterval(tick,15000);locate();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(!$('adr').value)locate()}});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  const had=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!document.querySelector('.ov.show')&&!$('km').value){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
+}
 }
 </script>
 </body>
