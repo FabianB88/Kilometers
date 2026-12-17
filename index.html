@@ -106,6 +106,8 @@ small{color:var(--mute)}
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
+  <label for="proj">Project of klant (optioneel, voor model B)</label><input id="proj" list="projs" autocomplete="off">
+  <datalist id="projs"></datalist>
 
   <details id="extra" hidden><summary>Afwijkende route of privé-omrijden</summary>
     <div class="grid2">
@@ -122,8 +124,9 @@ small{color:var(--mute)}
 
 <section><div class="wrap">
   <div class="card">
-    <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bCsv" type="button">Excel (CSV)</button></div></div>
+    <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bXA" type="button">Excel model A</button><button id="bXB" type="button">Excel model B</button></div></div>
     <div id="tRit"></div>
+    <div class="msg" id="xMsg"></div>
   </div>
   <div class="card">
     <div class="head"><h2>Per maand</h2></div>
@@ -163,6 +166,7 @@ small{color:var(--mute)}
     <div><label for="eA2">Aankomstadres</label><input id="eA2" list="adrs"></div>
     <div><label for="eRt">Afwijkende route</label><input id="eRt"></div>
     <div><label for="eOm">Privé-omrijkm</label><input id="eOm" inputmode="numeric"></div>
+    <div><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
   </div>
   <div class="msg" id="eMsg"></div>
   <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
@@ -210,7 +214,7 @@ function renderForm(){
   $('adrL').textContent=o?'Aankomstadres':'Vertrekadres';
   $('bGo').textContent=o?'Rit afronden':'Start rit';
   $('bCancel').hidden=!o;$('extra').hidden=!o;$('since').hidden=!o;
-  if(o){$('since').textContent='Onderweg sinds '+o.t1+' vanaf '+(o.a1||'onbekend adres')+', beginstand '+fmt(o.k1)+' km ('+o.soort+')';setSoort(o.soort);$('km').placeholder=fmt(o.k1)}
+  if(o){$('since').textContent='Onderweg sinds '+o.t1+' vanaf '+(o.a1||'onbekend adres')+', beginstand '+fmt(o.k1)+' km ('+o.soort+')';setSoort(o.soort);$('km').placeholder=fmt(o.k1);if(!$('proj').value&&o.proj)$('proj').value=o.proj}
   else $('km').placeholder=lastEnd()!=null?fmt(lastEnd()):'0';
 }
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' · '+hm(d)}
@@ -225,7 +229,7 @@ $('bGo').addEventListener('click',async()=>{
     if(km==null){flash('Spreek of typ de kilometerstand.');return}
     const le=lastEnd();
     if(le!=null&&km<le){flash('Deze stand ('+fmt(km)+') is lager dan de vorige eindstand ('+fmt(le)+'). Controleer het getal.');return}
-    const r={id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,ts1:Date.now()};
+    const r={id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,proj:$('proj').value.trim(),ts1:Date.now()};
     saveRit(r);clearForm();flash('Rit gestart om '+hm()+'. Goede reis.','msg',true);
     if(!adr&&r.g1)fillAdr(r.id,'a1',r.g1);
   }else{
@@ -233,7 +237,7 @@ $('bGo').addEventListener('click',async()=>{
     if(km<o.k1){flash('De eindstand ('+fmt(km)+') is lager dan de beginstand ('+fmt(o.k1)+').');return}
     if(km-o.k1>1500&&!$('bGo').dataset.ok){$('bGo').dataset.ok=1;flash('Dat is een rit van '+fmt(km-o.k1)+' km. Klopt dat? Tik nogmaals op Rit afronden.');return}
     delete $('bGo').dataset.ok;
-    const r={...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,ts2:Date.now()};
+    const r={...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,proj:$('proj').value.trim()||o.proj||'',ts2:Date.now()};
     saveRit(r);clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
     if(!adr&&r.g2)fillAdr(r.id,'a2',r.g2);
     checkRoute(r.id,true);
@@ -260,7 +264,7 @@ async function fillAdr(id,key,g){
   const a=await reverse(g.la,g.lo);if(!a)return;
   const cur=ritten.find(x=>x.id===id);if(cur&&!cur[key])saveRit({...cur,[key]:a});
 }
-function clearForm(){for(const i of ['km','adr','route','omrij'])$(i).value='';loc=null;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
+function clearForm(){for(const i of ['km','adr','route','omrij','proj'])$(i).value='';loc=null;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
 $('bCancel').addEventListener('click',()=>{const b=$('bCancel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Rit annuleren'},4000);return}delete b.dataset.sure;b.textContent='Rit annuleren';const o=open();if(o)delRit(o.id)});
 $('km').addEventListener('blur',()=>{const n=toNum($('km').value);if(n!=null)$('km').value=fmt(n)});
 
@@ -363,7 +367,7 @@ function renderMaand(){
   const ks=Object.keys(g).sort().reverse();
   $('tMnd').innerHTML=ks.length?`<table class="stack"><thead><tr><th>Maand</th><th class="n">Ritten</th><th class="n">Zakelijk km</th><th class="n">Privé km</th><th class="n">Totaal km</th><th class="n">Tellerstand</th></tr></thead><tbody>${ks.map(k=>{const x=g[k];return `<tr><td>${esc(mLabel(k))}</td><td class="n">${x.n}</td><td class="n">${fmt(x.z)}</td><td class="n">${fmt(x.p)}</td><td class="n"><b>${fmt(x.z+x.p)}</b></td><td class="n">${fmt(x.a)} tot ${fmt(x.b)}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Het maandoverzicht vult zich vanzelf.</div>';
 }
-function renderAdrs(){const s=new Set();for(const r of ritten){if(r.a1)s.add(r.a1);if(r.a2)s.add(r.a2)}$('adrs').innerHTML=[...s].map(a=>`<option value="${esc(a)}">`).join('')}
+function renderAdrs(){const s=new Set();for(const r of ritten){if(r.a1)s.add(r.a1);if(r.a2)s.add(r.a2)}$('adrs').innerHTML=[...s].map(a=>`<option value="${esc(a)}">`).join('');const p=new Set(ritten.map(r=>r.proj).filter(Boolean));$('projs').innerHTML=[...p].map(a=>`<option value="${esc(a)}">`).join('')}
 function renderBak(){const t=auto.backup?'Laatste back-up: '+new Date(auto.backup).toLocaleDateString('nl-NL',{day:'numeric',month:'long'})+'.':'Nog geen back-up gemaakt.';const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').textContent=t+' Je ritten staan alleen op deze telefoon. Maak elke week een back-up en bewaar het bestand, bijvoorbeeld in Google Drive of je mail.';$('bakInfo').style.color=old&&done().length?'var(--warn)':''}
 function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderBak()}
 $('fM').addEventListener('change',renderRitten);
@@ -371,9 +375,9 @@ $('fM').addEventListener('change',renderRitten);
 /* ---------- bewerken ---------- */
 let edId=null;
 $('tRit').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const r=ritten.find(x=>x.id===tr.dataset.id);if(!r)return;edId=r.id;
-  $('eDat').value=r.datum;$('eSrt').value=r.soort;$('eT1').value=r.t1||'';$('eT2').value=r.t2||'';$('eK1').value=r.k1??'';$('eK2').value=r.k2??'';$('eA1').value=r.a1||'';$('eA2').value=r.a2||'';$('eRt').value=r.route||'';$('eOm').value=r.omrij||'';flash('','eMsg');$('eDel').textContent='Verwijderen';delete $('eDel').dataset.sure;$('ovEd').classList.add('show')});
+  $('eDat').value=r.datum;$('eSrt').value=r.soort;$('eT1').value=r.t1||'';$('eT2').value=r.t2||'';$('eK1').value=r.k1??'';$('eK2').value=r.k2??'';$('eA1').value=r.a1||'';$('eA2').value=r.a2||'';$('eRt').value=r.route||'';$('eOm').value=r.omrij||'';$('ePr').value=r.proj||'';flash('','eMsg');$('eDel').textContent='Verwijderen';delete $('eDel').dataset.sure;$('ovEd').classList.add('show')});
 $('eSave').addEventListener('click',()=>{const r=ritten.find(x=>x.id===edId);if(!r)return;const k1=toNum($('eK1').value),k2=toNum($('eK2').value);if(k1==null||k2==null||k2<k1){flash('De eindstand moet hoger zijn dan de beginstand.','eMsg');return}
-  saveRit({...r,datum:$('eDat').value||r.datum,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,bewerkt:Date.now()});$('ovEd').classList.remove('show')});
+  saveRit({...r,datum:$('eDat').value||r.datum,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,proj:$('ePr').value.trim(),bewerkt:Date.now()});$('ovEd').classList.remove('show')});
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show')});
 
 /* ---------- auto ---------- */
@@ -388,13 +392,37 @@ async function shareOrDownload(name,data,type){
   try{const file=new File([data],name,{type});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e.name==='AbortError')return false}
   download(name,data,type);return true;
 }
-$('bCsv').addEventListener('click',()=>{
+let xlsLib=null;
+function loadExcel(){return xlsLib||(xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=()=>res(window.ExcelJS);sc.onerror=()=>{xlsLib=null;rej()};document.head.appendChild(sc)}))}
+async function exportModel(model){
   const f=$('fM').value,rs=done().filter(r=>f==='all'||r.datum.startsWith(f));
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['Merk','Type','Kenteken','Bestuurder','Datum','Vertrektijd','Aankomsttijd','Beginstand','Eindstand','Km','Vertrekadres','Aankomstadres','Soort','Afwijkende route','Privé-omrijkm','Route OpenStreetMap km','Afwijking %'];
-  const csv='\ufeff'+[head.map(q).join(';'),...rs.map(r=>[auto.merk,auto.type,auto.kenteken,auto.naam,r.datum,r.t1,r.t2,r.k1,r.k2,kmOf(r),r.a1,r.a2,r.soort,r.route,r.omrij||0,r.osm??'',r.osm?Math.round(devOf(r)*100):''].map(q).join(';'))].join('\r\n');
-  download('rittenregistratie-'+(f==='all'?'alles':f)+'.csv',csv,'text/csv');
-});
+  if(!rs.length){flash('Er zijn geen afgeronde ritten in deze periode.','xMsg');return}
+  flash('Excel-bestand maken…','xMsg',true);
+  let X;try{X=await loadExcel()}catch(e){flash('Excel maken lukt alleen met internet. Probeer het opnieuw.','xMsg');return}
+  const B=model==='B',wb=new X.Workbook();wb.creator='Rittenregistratie';
+  const ws=wb.addWorksheet('Rittenregistratie',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0},views:[{state:'frozen',ySplit:9}]});
+  const cols=['Datum','Werktijd','Begin kilometerstand','Eind kilometerstand',...(B?['Projectnaam']:[]),'Adres van vertrek','Adres van aankomst','Zakelijk/privé','Afwijkende route','Privé-omrijkilometers'];
+  const widths=[12,15,13,13,...(B?[22]:[]),34,34,10,28,12];
+  ws.columns=widths.map(w=>({width:w}));
+  const SAGE='FF5C7A5A',thin={style:'thin',color:{argb:'FFBFC6BC'}},box={top:thin,left:thin,bottom:thin,right:thin};
+  ws.getCell('A1').value='Rittenregistratie Model '+model;ws.getCell('A1').font={bold:true,size:16,color:{argb:SAGE}};
+  const per=f==='all'?(rs[0].datum.split('-').reverse().join('-')+' t/m '+rs[rs.length-1].datum.split('-').reverse().join('-')):mLabel(f);
+  [['Merk',auto.merk],['Type',auto.type],['Kenteken',auto.kenteken],['Bestuurder',auto.naam],['Periode',per]].forEach(([k,v],i)=>{const r=ws.getRow(3+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};r.getCell(2).value=v||'';ws.mergeCells(3+i,2,3+i,4)});
+  const hr=ws.getRow(9);cols.forEach((c,i)=>{const cell=hr.getCell(i+1);cell.value=c;cell.font={bold:true,color:{argb:'FFFFFFFF'}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:SAGE}};cell.alignment={wrapText:true,vertical:'middle'};cell.border=box});hr.height=32;
+  if(cols.length>8){for(const i of [cols.length-1,cols.length])hr.getCell(i).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF8FA88C'}}}
+  rs.forEach((r,n)=>{const [y,m,d]=r.datum.split('-').map(Number);
+    const v=[new Date(Date.UTC(y,m-1,d)),(r.t1||'')+(r.t2?' - '+r.t2:''),r.k1,r.k2,...(B?[r.proj||'']:[]),r.a1||'',r.a2||'',r.soort==='privé'?'P':'Z',r.route||'',r.omrij||null];
+    const row=ws.getRow(10+n);v.forEach((x,i)=>{const c=row.getCell(i+1);c.value=x;c.border=box;c.alignment={vertical:'top',wrapText:true}});
+    row.getCell(1).numFmt='dd-mm-yyyy';row.getCell(3).numFmt=row.getCell(4).numFmt='0';});
+  const last=9+rs.length,t=last+2,ek=4,kmTot=rs.reduce((a,r)=>a+kmOf(r),0),pr=rs.reduce((a,r)=>a+priveKm(r),0);
+  [['Totaal gereden km',kmTot],['Waarvan zakelijk',kmTot-pr],['Waarvan privé (incl. omrijkilometers)',pr]].forEach(([k,v],i)=>{const r=ws.getRow(t+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};ws.mergeCells(t+i,1,t+i,3);r.getCell(ek).value=v;r.getCell(ek).numFmt='0';r.getCell(ek).font={bold:true}});
+  const nt=ws.getRow(t+4);nt.getCell(1).value='Z = zakelijk, P = privé. Begin- en eindstand zijn de kilometerstanden per rit. De laatste twee kolommen zijn een aanvulling op het model.'+(B?' Projectnaam verwijst naar de zakelijke adressen in de (project)administratie.':'');nt.getCell(1).font={italic:true,size:9,color:{argb:'FF66705F'}};ws.mergeCells(t+4,1,t+4,cols.length);
+  const buf=await wb.xlsx.writeBuffer();
+  download('Rittenregistratie model '+model+' '+(auto.kenteken?auto.kenteken+' ':'')+(f==='all'?'alles':f)+'.xlsx',buf,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  flash('Excel-bestand model '+model+' gedownload.','xMsg',true);
+}
+$('bXA').addEventListener('click',()=>exportModel('A'));
+$('bXB').addEventListener('click',()=>exportModel('B'));
 $('bBak').addEventListener('click',async()=>{
   const json=JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten});
   if(await shareOrDownload('ritten-backup-'+today()+'.json',json,'application/json')){auto.backup=Date.now();persist();renderBak();flash('Back-up gemaakt.','bMsg',true)}
@@ -404,7 +432,7 @@ $('resFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const o=JSON.parse(await f.text());if(!Array.isArray(o.ritten))throw 0;let n=0;
     for(const r of o.ritten){if(!r||!r.id||ritten.some(x=>x.id===r.id)||!/^\d{4}-\d\d-\d\d$/.test(r.datum||''))continue;
-      ritten.push({id:String(r.id),status:r.status==='open'?'open':'klaar',datum:r.datum,t1:String(r.t1||''),t2:String(r.t2||''),k1:toNum(r.k1),k2:toNum(r.k2),a1:String(r.a1||''),a2:String(r.a2||''),soort:r.soort==='privé'?'privé':'zakelijk',route:String(r.route||''),omrij:toNum(r.omrij)||0});n++}
+      ritten.push({id:String(r.id),status:r.status==='open'?'open':'klaar',datum:r.datum,t1:String(r.t1||''),t2:String(r.t2||''),k1:toNum(r.k1),k2:toNum(r.k2),a1:String(r.a1||''),a2:String(r.a2||''),soort:r.soort==='privé'?'privé':'zakelijk',route:String(r.route||''),omrij:toNum(r.omrij)||0,proj:String(r.proj||''),osm:r.osm==null?undefined:+r.osm});n++}
     if(o.auto&&!auto.kenteken)auto={merk:String(o.auto.merk||''),type:String(o.auto.type||''),kenteken:String(o.auto.kenteken||''),sinds:String(o.auto.sinds||''),naam:String(o.auto.naam||'')};
     persist();render();flash(n+' ritten teruggezet.','bMsg',true)
   }catch(err){flash('Dit bestand is geen back-up van de rittenregistratie.','bMsg')}
