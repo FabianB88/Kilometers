@@ -111,7 +111,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
-  <label for="proj">Project of klant (optioneel, voor model B)</label><input id="proj" list="projs" autocomplete="off">
+  <label for="proj" hidden>Project of klant</label><input id="proj" list="projs" autocomplete="off" hidden>
   <datalist id="projs"></datalist>
 
   <details id="extra" hidden><summary>Afwijkende route of privé-omrijden</summary>
@@ -129,7 +129,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
 
 <section class="main"><div class="wrap">
   <div class="card">
-    <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bXA" type="button">Excel model A</button><button id="bXB" type="button">Excel model B</button></div></div>
+    <div class="head"><h2>Ritten</h2><div class="tools"><select id="fM" aria-label="Maand"></select><button id="bXA" type="button">Exporteer naar Excel</button></div></div>
     <div id="tRit"></div>
     <div class="msg" id="xMsg"></div>
   </div>
@@ -187,7 +187,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <div><label for="eA2">Aankomstadres</label><input id="eA2" list="adrs"></div>
     <div><label for="eRt">Afwijkende route</label><input id="eRt"></div>
     <div><label for="eOm">Privé-omrijkm</label><input id="eOm" inputmode="numeric"></div>
-    <div><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
+    <div hidden><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
   </div>
   <div class="msg" id="eMsg"></div>
   <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="ghost" id="eClr" type="button">Velden leegmaken</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
@@ -505,35 +505,24 @@ async function shareOrDownload(name,data,type){
 }
 let xlsLib=null;
 function loadExcel(){return xlsLib||(xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=()=>res(window.ExcelJS);sc.onerror=()=>{xlsLib=null;rej()};document.head.appendChild(sc)}))}
-async function exportModel(model){
+async function exportModel(){
   const f=$('fM').value,rs=done().filter(r=>f==='all'||r.datum.startsWith(f));
   if(!rs.length){flash('Er zijn geen afgeronde ritten in deze periode.','xMsg');return}
   flash('Excel-bestand maken…','xMsg',true);
-  let X;try{X=await loadExcel()}catch(e){flash('Excel maken lukt alleen met internet. Probeer het opnieuw.','xMsg');return}
-  const B=model==='B',wb=new X.Workbook();wb.creator='Rittenregistratie';
-  const ws=wb.addWorksheet('Rittenregistratie',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0},views:[{state:'frozen',ySplit:9}]});
-  const cols=['Datum','Werktijd','Begin kilometerstand','Eind kilometerstand',...(B?['Projectnaam']:[]),'Adres van vertrek','Adres van aankomst','Zakelijk/privé','Afwijkende route','Privé-omrijkilometers'];
-  const widths=[12,15,13,13,...(B?[22]:[]),34,34,10,28,12];
-  ws.columns=widths.map(w=>({width:w}));
-  const SAGE='FF5C7A5A',thin={style:'thin',color:{argb:'FFBFC6BC'}},box={top:thin,left:thin,bottom:thin,right:thin};
-  ws.getCell('A1').value='Rittenregistratie Model '+model;ws.getCell('A1').font={bold:true,size:16,color:{argb:SAGE}};
-  const per=f==='all'?(rs[0].datum.split('-').reverse().join('-')+' t/m '+rs[rs.length-1].datum.split('-').reverse().join('-')):mLabel(f);
-  [['Merk',auto.merk],['Type',auto.type],['Kenteken',auto.kenteken],['Bestuurder',auto.naam],['Periode',per]].forEach(([k,v],i)=>{const r=ws.getRow(3+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};r.getCell(2).value=v||'';ws.mergeCells(3+i,2,3+i,4)});
-  const hr=ws.getRow(9);cols.forEach((c,i)=>{const cell=hr.getCell(i+1);cell.value=c;cell.font={bold:true,color:{argb:'FFFFFFFF'}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:SAGE}};cell.alignment={wrapText:true,vertical:'middle'};cell.border=box});hr.height=32;
-  if(cols.length>8){for(const i of [cols.length-1,cols.length])hr.getCell(i).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF8FA88C'}}}
+  let X,buf;try{X=await loadExcel();buf=await (await fetch('model-a.xlsx',{cache:'no-cache'})).arrayBuffer()}catch(e){flash('Excel maken lukt alleen met internet. Probeer het opnieuw.','xMsg');return}
+  const wb=new X.Workbook();await wb.xlsx.load(buf);const ws=wb.worksheets[0];
+  ws.getCell('A8').value=auto.merk||'';ws.getCell('B8').value=auto.type||'';ws.getCell('D8').value=auto.kenteken||'';
+  const tplRow=ws.getRow(12),styles=[];for(let c=1;c<=8;c++)styles[c]=JSON.parse(JSON.stringify(tplRow.getCell(c).style||{}));
   rs.forEach((r,n)=>{const [y,m,d]=r.datum.split('-').map(Number);
-    const v=[new Date(Date.UTC(y,m-1,d)),(r.t1||'')+(r.t2?' - '+r.t2:''),r.k1,r.k2,...(B?[r.proj||'']:[]),r.a1||'',r.a2||'',r.soort==='privé'?'P':'Z',r.route||'',r.omrij||null];
-    const row=ws.getRow(10+n);v.forEach((x,i)=>{const c=row.getCell(i+1);c.value=x;c.border=box;c.alignment={vertical:'top',wrapText:true}});
-    row.getCell(1).numFmt='dd-mm-yyyy';row.getCell(3).numFmt=row.getCell(4).numFmt='0';});
-  const last=9+rs.length,t=last+2,ek=4,kmTot=rs.reduce((a,r)=>a+kmOf(r),0),pr=rs.reduce((a,r)=>a+priveKm(r),0);
-  [['Totaal gereden km',kmTot],['Waarvan zakelijk',kmTot-pr],['Waarvan privé (incl. omrijkilometers)',pr]].forEach(([k,v],i)=>{const r=ws.getRow(t+i);r.getCell(1).value=k;r.getCell(1).font={bold:true};ws.mergeCells(t+i,1,t+i,3);r.getCell(ek).value=v;r.getCell(ek).numFmt='0';r.getCell(ek).font={bold:true}});
-  const nt=ws.getRow(t+4);nt.getCell(1).value='Z = zakelijk, P = privé. Begin- en eindstand zijn de kilometerstanden per rit. De laatste twee kolommen zijn een aanvulling op het model.'+(B?' Projectnaam verwijst naar de zakelijke adressen in de (project)administratie.':'');nt.getCell(1).font={italic:true,size:9,color:{argb:'FF66705F'}};ws.mergeCells(t+4,1,t+4,cols.length);
-  const buf=await wb.xlsx.writeBuffer();
-  download('Rittenregistratie model '+model+' '+(auto.kenteken?auto.kenteken+' ':'')+(f==='all'?'alles':f)+'.xlsx',buf,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  flash('Excel-bestand model '+model+' gedownload.','xMsg',true);
+    const v=[new Date(Date.UTC(y,m-1,d)),r.k1,r.k2,r.a1||'',r.a2||'',r.route||'',r.omrij||null,r.soort==='privé'?'Privé':'Zakelijk'];
+    const row=ws.getRow(12+n);v.forEach((x,i)=>{const c=row.getCell(i+1);c.style=JSON.parse(JSON.stringify(styles[i+1]));c.value=x});
+    row.getCell(1).numFmt='dd-mm-yyyy';row.getCell(2).numFmt=row.getCell(3).numFmt='0';});
+  ws.pageSetup={...ws.pageSetup,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
+  const out=await wb.xlsx.writeBuffer();
+  download('Rittenregistratie '+(auto.kenteken?auto.kenteken+' ':'')+(f==='all'?'alles':f)+'.xlsx',out,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  flash('Excel-bestand gedownload.','xMsg',true);
 }
-$('bXA').addEventListener('click',()=>exportModel('A'));
-$('bXB').addEventListener('click',()=>exportModel('B'));
+$('bXA').addEventListener('click',()=>exportModel());
 $('bBak').addEventListener('click',async()=>{
   const json=bakJson();
   if(dirHandle&&await dirPerm(true)&&await writeDir(json)){auto.backup=Date.now();persist();renderBak();flash('Back-up opgeslagen in de map "'+dirHandle.name+'".','bMsg',true);return}
