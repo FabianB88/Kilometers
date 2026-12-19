@@ -47,6 +47,7 @@ header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)
 .big svg{width:28px;height:28px}.big.on{background:var(--warn);border-color:var(--warn);color:#fff}
 .heard{margin-top:8px;font-size:14px;color:var(--mute);min-height:1.2em;text-align:center}.heard b{color:var(--ink);font-weight:500}
 .kmin{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;padding:10px 14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{min-height:36px;padding:0 12px;border-radius:20px;font-size:14px;font-weight:600;background:var(--soft);border-color:var(--soft);color:var(--sage-d)}
 .adrrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .adrrow button{width:48px;padding:0;display:grid;place-items:center}.adrrow svg{width:22px;height:22px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
@@ -106,7 +107,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
 
   <div class="grid2">
     <div><label for="km" id="kmL">Kilometerstand bij vertrek</label><input id="km" class="kmin" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-    <div><label for="adr" id="adrL">Vertrekadres</label><div class="adrrow"><input id="adr" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div></div>
+    <div><label for="adr" id="adrL">Vertrekadres</label><div class="adrrow"><input id="adr" type="search" enterkeyhint="done" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div><div class="chips" id="chips"></div></div>
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
@@ -162,6 +163,8 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <div><label for="sKent">Kenteken</label><input id="sKent" autocomplete="off" placeholder="AB-123-C"></div>
     <div><label for="sStart">Auto in gebruik sinds</label><input id="sStart" type="date"></div>
     <div><label for="sNaam">Bestuurder</label><input id="sNaam" autocomplete="name" placeholder="Gaico van Woerkom"></div>
+    <div><label for="sThuis">Thuisadres</label><input id="sThuis" autocomplete="off" placeholder="Straat 1, Plaats"></div>
+    <div><label for="sWerk">Werkadres (optioneel)</label><input id="sWerk" autocomplete="off" placeholder="Straat 1, Plaats"></div>
   </div>
   <div class="acts"><button class="pri" id="sSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Sluiten</button></div>
 </div></div>
@@ -235,7 +238,7 @@ $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)se
 
 $('bGo').addEventListener('click',async()=>{
   flash('');const o=open();let km=toNum($('km').value);
-  if(!loc||Date.now()-loc.t>3*60000){$('bGo').disabled=true;$('bGo').textContent='Locatie vastleggen…';loc=(await getPos(8000))||loc;$('bGo').disabled=false;renderForm()}
+  if(!loc||(!loc.fav&&Date.now()-loc.t>3*60000)){$('bGo').disabled=true;$('bGo').textContent='Locatie vastleggen…';loc=(await getPos(8000))||loc;$('bGo').disabled=false;renderForm()}
   const adr=$('adr').value.trim();
   if(!o){
     if(km==null&&lastEnd()!=null)km=lastEnd();
@@ -275,7 +278,7 @@ async function checkRoute(id,tell){
   }catch(e){}
 }
 async function fillAdr(id,key,g){
-  const a=await reverse(g.la,g.lo);if(!a)return;
+  const {adr:a}=await placeName(g);if(!a)return;
   const cur=ritten.find(x=>x.id===id);if(cur&&!cur[key])saveRit({...cur,[key]:a});
 }
 function clearForm(){for(const i of ['km','adr','route','omrij','proj'])$(i).value='';loc=null;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
@@ -294,15 +297,30 @@ function getPos(timeout=15000){
 async function reverse(la,lo){
   try{const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo)).json();return fmtAdr(j.address)||null}catch(e){return null}
 }
+/* vaste adressen */
+function favs(){if(!Array.isArray(auto.favs))auto.favs=[];return auto.favs}
+function setFav(naam,adr){let f=favs().filter(x=>x.naam!==naam);if(adr){const old=favs().find(x=>x.naam===naam);f.push(old&&old.adr===adr?old:{naam,adr})}auto.favs=f.sort((a,b)=>a.naam==='Thuis'?-1:b.naam==='Thuis'?1:0);persist();geoFavs()}
+async function geocode(q){try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q))).json();return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
+async function geoFavs(){let ch=false;for(const f of favs())if(f.la==null&&f.adr){const g=await geocode(f.adr);if(g){f.la=g.la;f.lo=g.lo;ch=true}}if(ch)persist()}
+function dist(a,b){const R=6371e3,r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.sqrt(x*x+y*y)*R}
+function nearFav(p){let best=null,bd=1e9;for(const f of favs()){if(f.la==null)continue;const d=dist(p,f);if(d<bd){bd=d;best=f}}return best&&bd<=Math.max(250,(p.acc||0)+100)?best:null}
+async function placeName(p){const f=nearFav(p);if(f)return {adr:f.adr,fav:f};return {adr:await reverse(p.la,p.lo)}}
+function renderChips(){
+  const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a))recent.push(a);if(recent.length>=2)break}
+  const items=[...favs().map(f=>({l:f.naam,a:f.adr})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
+  $('chips').innerHTML=items.map((x,i)=>`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
+  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){$('bSet').click();setTimeout(()=>$('sThuis').focus(),50);return}const x=items[+b.dataset.i];$('adr').value=x.a;const f=favs().find(f=>f.adr===x.a);if(f&&f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1};flash('')};
+}
+$('adr').addEventListener('focus',()=>{try{$('adr').select()}catch(e){}});
 async function locate(force){
   if(locBusy)return;if(!force&&$('adr').value&&loc&&Date.now()-loc.t<3*60000)return;
   locBusy=true;$('adr').placeholder='Locatie ophalen…';
   const p=await getPos();locBusy=false;
   if(!p){$('adr').placeholder='Geen locatie, typ het adres';return}
-  loc=p;const a=await reverse(p.la,p.lo);
+  loc=p;const {adr:a,fav}=await placeName(p);if(fav&&fav.la!=null)loc={...p,la:fav.la,lo:fav.lo};
   if(a&&(force||!$('adr').value))$('adr').value=a;
   $('adr').placeholder=a?'Straat, plaats':'Geen adres gevonden, typ het zelf';
-  if(p.acc>150)flash('Locatie is onnauwkeurig (ongeveer '+p.acc+' m). Controleer het adres.');
+  if(p.acc>150&&!fav)flash('Locatie is onnauwkeurig (ongeveer '+p.acc+' m). Controleer het adres.');
 }
 $('bLoc').addEventListener('click',()=>locate(true));
 
@@ -389,7 +407,7 @@ function renderBak(){
   $('bakInfo').textContent=when+where;
   const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').style.color=!on&&old&&done().length?'var(--warn)':'';
 }
-function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderBak();if(document.body.classList.contains('mgr'))renderMgr()}
+function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderChips();renderBak();if(document.body.classList.contains('mgr'))renderMgr()}
 $('fM').addEventListener('change',renderRitten);
 
 /* ---------- bewerken en beheer ---------- */
@@ -430,8 +448,8 @@ $('bBack').addEventListener('click',()=>showMgr(false));
 $('bAdd').addEventListener('click',()=>openEd(null));
 
 /* ---------- auto ---------- */
-$('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('ovSet').classList.add('show')});
-$('sSave').addEventListener('click',()=>{auto={...auto,merk:$('sMerk').value.trim(),type:$('sType').value.trim(),kenteken:$('sKent').value.trim().toUpperCase(),sinds:$('sStart').value,naam:$('sNaam').value.trim()};persist();render();greet();$('ovSet').classList.remove('show')});
+$('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('sThuis').value=favs().find(f=>f.naam==='Thuis')?.adr||'';$('sWerk').value=favs().find(f=>f.naam==='Werk')?.adr||'';$('ovSet').classList.add('show')});
+$('sSave').addEventListener('click',()=>{auto={...auto,merk:$('sMerk').value.trim(),type:$('sType').value.trim(),kenteken:$('sKent').value.trim().toUpperCase(),sinds:$('sStart').value,naam:$('sNaam').value.trim()};setFav('Thuis',$('sThuis').value.trim());setFav('Werk',$('sWerk').value.trim());persist();render();greet();$('ovSet').classList.remove('show')});
 for(const o of document.querySelectorAll('.ov'))o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))o.classList.remove('show')});
 addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.querySelectorAll('.ov'))o.classList.remove('show')});
 
@@ -544,7 +562,7 @@ function greet(){
 }
 
 /* ---------- start ---------- */
-load();render();greet();setInterval(greet,60000);tick();setInterval(tick,15000);locate();
+load();favs();render();greet();geoFavs();setInterval(greet,60000);tick();setInterval(tick,15000);locate();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(!$('adr').value)locate()}});
 if('serviceWorker' in navigator){
   const had=!!navigator.serviceWorker.controller;let reloaded=false;
