@@ -453,9 +453,9 @@ $('mFav').addEventListener('click',e=>{
     if(!n||!a){flash('Vul een naam en een adres in.','fMsg');return}
     if(/^(thuis|werk)$/i.test(n)){flash('Gebruik voor thuis en werk de velden hierboven.','fMsg');return}
     if(favs().some(f=>f.naam.toLowerCase()===n.toLowerCase())){flash('Er is al een eindpunt met die naam.','fMsg');return}
-    setFav(n,a);render();flash(n+' toegevoegd.','fMsg',true)}
+    setFav(n,a);render();renderMgrFav();flash(n+' toegevoegd.','fMsg',true)}
 });
-function renderMgr(){if(!document.activeElement?.id?.startsWith('fav'))renderMgrFav();
+function renderMgr(){const ae=document.activeElement;if(!(ae&&ae.tagName==='INPUT'&&ae.id.startsWith('fav')))renderMgrFav();
   const rs=sorted().reverse();
   $('mList').innerHTML=rs.length?rs.map(r=>`<div class="mrow"><div class="t"><b>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</b>${r.status==='open'?' <span class="tag p">onderweg</span>':''} ${esc(r.t1||'')}${r.t2?' tot '+esc(r.t2):''}<small>${esc(r.a1||'?')} naar ${esc(r.a2||'?')}</small><small>${fmt(r.k1)} tot ${fmt(r.k2)} · ${r.status==='open'?'':fmt(kmOf(r))+' km · '}${esc(r.soort)}${r.proj?' · '+esc(r.proj):''}</small></div><div class="b"><button type="button" data-ed="${esc(r.id)}">Aanpassen</button><button type="button" class="del" data-del="${esc(r.id)}">Verwijderen</button></div></div>`).join(''):'<div class="empty">Nog geen ritten.</div>';
 }
