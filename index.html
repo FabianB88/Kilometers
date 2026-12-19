@@ -111,7 +111,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
-  <label for="proj" hidden>Project of klant</label><input id="proj" list="projs" autocomplete="off" hidden>
+  <label for="proj" style="display:none">Project of klant</label><input id="proj" list="projs" autocomplete="off" hidden>
   <datalist id="projs"></datalist>
 
   <details id="extra" hidden><summary>Afwijkende route of privé-omrijden</summary>
@@ -187,7 +187,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <div><label for="eA2">Aankomstadres</label><input id="eA2" list="adrs"></div>
     <div><label for="eRt">Afwijkende route</label><input id="eRt"></div>
     <div><label for="eOm">Privé-omrijkm</label><input id="eOm" inputmode="numeric"></div>
-    <div hidden><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
+    <div style="display:none"><label for="ePr">Project of klant</label><input id="ePr" list="projs"></div>
   </div>
   <div class="msg" id="eMsg"></div>
   <div class="acts"><button class="pri" id="eSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Annuleren</button><button class="ghost" id="eClr" type="button">Velden leegmaken</button><button class="del" id="eDel" type="button">Verwijderen</button></div>
