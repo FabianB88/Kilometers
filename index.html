@@ -141,6 +141,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Nu back-up maken</button><button id="bRes" type="button">Terugzetten</button></div></div>
     <input type="file" id="resFile" accept=".json,application/json" hidden>
     <label class="chk"><input type="checkbox" id="autoBak" checked> Automatisch een back-up opslaan na elke rit</label>
+    <div class="tools" id="dirRow" hidden><button id="bDir" type="button">Map kiezen</button><button class="ghost" id="bDirOff" type="button" hidden>Terug naar Downloads</button></div>
     <div style="font-size:14px;color:var(--mute);margin-top:8px" id="bakInfo"></div>
     <div class="msg" id="bMsg"></div>
   </div>
@@ -237,6 +238,7 @@ function tick(){const d=new Date();$('clock').textContent=d.toLocaleDateString('
 $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSoort(b.dataset.v)});
 
 $('bGo').addEventListener('click',async()=>{
+  if(dirHandle&&dirOk!==true)dirPerm(true);
   flash('');const o=open();let km=toNum($('km').value);
   if(!loc||(!loc.fav&&Date.now()-loc.t>3*60000)){$('bGo').disabled=true;$('bGo').textContent='Locatie vastleggen…';loc=(await getPos(8000))||loc;$('bGo').disabled=false;renderForm()}
   const adr=$('adr').value.trim();
@@ -401,9 +403,9 @@ function renderMaand(){
 }
 function renderAdrs(){const s=new Set();for(const r of ritten){if(r.a1)s.add(r.a1);if(r.a2)s.add(r.a2)}$('adrs').innerHTML=[...s].map(a=>`<option value="${esc(a)}">`).join('');const p=new Set(ritten.map(r=>r.proj).filter(Boolean));$('projs').innerHTML=[...p].map(a=>`<option value="${esc(a)}">`).join('')}
 function renderBak(){
-  const on=auto.autoBak!==false;$('autoBak').checked=on;
+  const on=auto.autoBak!==false;$('autoBak').checked=on;$('dirRow').hidden=!window.showDirectoryPicker;$('bDirOff').hidden=!dirHandle;$('bDir').textContent=dirHandle?'Andere map kiezen':'Map kiezen';
   const when=auto.backup?'Laatste back-up: '+new Date(auto.backup).toLocaleString('nl-NL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'. ':'Nog geen back-up gemaakt. ';
-  const where=on?'Na elke rit komt er een back-upbestand in je map Downloads. Die blijft staan, ook als je browsergegevens wist.':'Automatische back-up staat uit. Maak dan zelf geregeld een back-up.';
+  const where=dirHandle&&on?'Na elke rit wordt de back-up opgeslagen in de map "'+dirHandle.name+'".'+(dirOk===false?' Geef de app opnieuw toegang tot die map via Map kiezen, anders gaat de back-up naar Downloads.':''):on?'Na elke rit komt er een back-upbestand in je map Downloads. Die blijft staan, ook als je browsergegevens wist.':'Automatische back-up staat uit. Maak dan zelf geregeld een back-up.';
   $('bakInfo').textContent=when+where;
   const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').style.color=!on&&old&&done().length?'var(--warn)':'';
 }
@@ -454,14 +456,26 @@ for(const o of document.querySelectorAll('.ov'))o.addEventListener('click',e=>{i
 addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.querySelectorAll('.ov'))o.classList.remove('show')});
 
 /* ---------- export en back-up ---------- */
-let bakTimer=null;
+let bakTimer=null,dirHandle=null,dirOk=null;
+function kv(){return new Promise(res=>{try{const q=indexedDB.open('ritten-kv',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+async function kvGet(k){const d=await kv();if(!d)return null;return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
+async function kvSet(k,v){const d=await kv();if(!d)return;const t=d.transaction('kv','readwrite').objectStore('kv');v==null?t.delete(k):t.put(v,k)}
+async function dirPerm(ask){if(!dirHandle)return false;try{let p=await dirHandle.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await dirHandle.requestPermission({mode:'readwrite'});dirOk=p==='granted';return dirOk}catch(e){dirOk=false;return false}}
+async function writeDir(json){
+  if(!dirHandle||!(await dirPerm(false)))return false;
+  try{for(const name of ['ritten-backup.json','ritten-backup-'+today()+'.json']){const fh=await dirHandle.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(json);await w.close()}return true}catch(e){dirOk=false;return false}
+}
 const bakJson=()=>JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten});
 async function autoBackup(){
   if(auto.autoBak===false||!ritten.length)return;
   const json=bakJson();
+  if(await writeDir(json)){auto.backup=Date.now();persist();renderBak();return}
   download('ritten-backup-'+today()+'-'+hm().replace(':','')+'.json',json,'application/json');auto.backup=Date.now();persist();renderBak();
 }
 function autoBackupSoon(){clearTimeout(bakTimer);bakTimer=setTimeout(autoBackup,4000)}
+$('bDir').addEventListener('click',async()=>{try{const h=await window.showDirectoryPicker({mode:'readwrite',id:'ritten',startIn:'downloads'});dirHandle=h;dirOk=true;await kvSet('dir',h);if(await writeDir(bakJson())){auto.backup=Date.now();persist();flash('Map gekozen. Back-ups komen voortaan in "'+h.name+'".','bMsg',true)}else flash('Schrijven in die map lukte niet. Kies een andere map, bijvoorbeeld een nieuwe map in Downloads.','bMsg');renderBak()}catch(e){if(e?.name!=='AbortError')flash('Map kiezen lukt niet op dit toestel. De back-up blijft naar Downloads gaan.','bMsg')}});
+$('bDirOff').addEventListener('click',async()=>{dirHandle=null;dirOk=null;await kvSet('dir',null);renderBak();flash('Back-ups gaan weer naar Downloads.','bMsg',true)});
+kvGet('dir').then(async h=>{if(h){dirHandle=h;await dirPerm(false);renderBak()}});
 $('autoBak').addEventListener('change',e=>{auto.autoBak=e.target.checked;persist();renderBak()});
 
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -502,6 +516,7 @@ $('bXA').addEventListener('click',()=>exportModel('A'));
 $('bXB').addEventListener('click',()=>exportModel('B'));
 $('bBak').addEventListener('click',async()=>{
   const json=bakJson();
+  if(dirHandle&&await dirPerm(true)&&await writeDir(json)){auto.backup=Date.now();persist();renderBak();flash('Back-up opgeslagen in de map "'+dirHandle.name+'".','bMsg',true);return}
   if(await shareOrDownload('ritten-backup-'+today()+'.json',json,'application/json')){auto.backup=Date.now();persist();renderBak();flash('Back-up gemaakt.','bMsg',true)}
 });
 $('bRes').addEventListener('click',()=>$('resFile').click());
