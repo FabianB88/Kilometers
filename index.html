@@ -156,7 +156,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
   </div>
   <div class="card">
     <div class="head"><h2>Vaste adressen</h2></div>
-    <p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Kies je deze met één tik onder het adresveld. Is je GPS in de buurt van thuis, dan vult de app automatisch het thuisadres in.</p>
+    <p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Deze kies je met één tik onder het adresveld. Is je GPS vlak bij een vast adres, dan vult de app dat adres automatisch in.</p>
     <div id="mFav"></div>
     <div class="msg" id="fMsg"></div>
   </div>
@@ -305,7 +305,7 @@ async function reverse(la,lo){
 }
 /* vaste adressen */
 function favs(){if(!Array.isArray(auto.favs))auto.favs=[];return auto.favs}
-function setFav(naam,adr){let f=favs().filter(x=>x.naam!==naam);if(adr){const old=favs().find(x=>x.naam===naam);f.push(old&&old.adr===adr?old:{naam,adr})}auto.favs=f.sort((a,b)=>a.naam==='Thuis'?-1:b.naam==='Thuis'?1:0);persist();geoFavs()}
+function setFav(naam,adr){const old=favs().find(x=>x.naam===naam);let f=favs().filter(x=>x.naam!==naam);if(adr)f.push(old&&old.adr===adr?old:{naam,adr});const rk=x=>x.naam==='Thuis'?0:x.naam==='Werk'?1:2;auto.favs=f.map((x,i)=>[x,i]).sort((a,b)=>rk(a[0])-rk(b[0])||a[1]-b[1]).map(x=>x[0]);persist();geoFavs()}
 async function geocode(q){try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q))).json();return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
 async function geoFavs(){let ch=false;for(const f of favs())if(f.la==null&&f.adr){const g=await geocode(f.adr);if(g){f.la=g.la;f.lo=g.lo;ch=true}}if(ch)persist()}
 function dist(a,b){const R=6371e3,r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.sqrt(x*x+y*y)*R}
@@ -440,12 +440,20 @@ $('eSave').addEventListener('click',()=>{
 });
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
 function renderMgrFav(){
-  $('mFav').innerHTML=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}"></div><div class="b"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" class="del" data-favdel="${n}">Verwijderen</button>`:''}</div></div>`}).join('');
+  const fixed=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}"></div><div class="b"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" class="del" data-favdel="${esc(n)}">Verwijderen</button>`:''}</div></div>`}).join('');
+  const extra=favs().filter(f=>f.naam!=='Thuis'&&f.naam!=='Werk').map(f=>`<div class="mrow"><div class="t"><b>${esc(f.naam)}</b><small>${esc(f.adr)}</small></div><div class="b"><button type="button" class="del" data-favdel="${esc(f.naam)}">Verwijderen</button></div></div>`).join('');
+  $('mFav').innerHTML=fixed+`<h3 style="font-size:16px;margin:16px 0 4px">Vaste eindpunten</h3><p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Klanten of locaties waar je vaak heen rijdt.</p>`+(extra||'<div class="empty" style="padding:6px 0">Nog geen vaste eindpunten.</div>')+
+  `<div class="grid2" style="margin-top:6px"><div><label for="favNewN">Naam</label><input id="favNewN" autocomplete="off" placeholder="Bijvoorbeeld Klant Jansen"></div><div><label for="favNewA">Adres</label><input id="favNewA" autocomplete="off" placeholder="Straat 1, Plaats"></div></div><div class="acts" style="margin-top:10px"><button type="button" class="pri" id="favAdd">Eindpunt toevoegen</button></div>`;
 }
 $('mFav').addEventListener('click',e=>{
   const sv=e.target.closest('[data-favsave]'),dl=e.target.closest('[data-favdel]');
   if(sv){const n=sv.dataset.favsave,v=$('fav'+n).value.trim();if(!v){flash('Vul eerst een adres in.','fMsg');return}setFav(n,v);render();flash(n+'adres opgeslagen.','fMsg',true)}
-  if(dl){const n=dl.dataset.favdel;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';return}setFav(n,'');render();flash(n+'adres verwijderd.','fMsg',true)}
+  if(dl){const n=dl.dataset.favdel;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';return}setFav(n,'');render();flash(n+' verwijderd.','fMsg',true)}
+  if(e.target.closest('#favAdd')){const n=$('favNewN').value.trim(),a=$('favNewA').value.trim();
+    if(!n||!a){flash('Vul een naam en een adres in.','fMsg');return}
+    if(/^(thuis|werk)$/i.test(n)){flash('Gebruik voor thuis en werk de velden hierboven.','fMsg');return}
+    if(favs().some(f=>f.naam.toLowerCase()===n.toLowerCase())){flash('Er is al een eindpunt met die naam.','fMsg');return}
+    setFav(n,a);render();flash(n+' toegevoegd.','fMsg',true)}
 });
 function renderMgr(){if(!document.activeElement?.id?.startsWith('fav'))renderMgrFav();
   const rs=sorted().reverse();
