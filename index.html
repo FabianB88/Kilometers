@@ -154,6 +154,12 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Voeg een vergeten rit toe, pas een rit aan of verwijder een foutje. Nieuwste ritten staan bovenaan.</p>
     <div id="mList"></div>
   </div>
+  <div class="card">
+    <div class="head"><h2>Vaste adressen</h2></div>
+    <p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Kies je deze met één tik onder het adresveld. Is je GPS in de buurt van thuis, dan vult de app automatisch het thuisadres in.</p>
+    <div id="mFav"></div>
+    <div class="msg" id="fMsg"></div>
+  </div>
 </div></section>
 
 <div class="ov" id="ovSet"><div class="sheet" role="dialog" aria-label="Auto">
@@ -164,8 +170,6 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
     <div><label for="sKent">Kenteken</label><input id="sKent" autocomplete="off" placeholder="AB-123-C"></div>
     <div><label for="sStart">Auto in gebruik sinds</label><input id="sStart" type="date"></div>
     <div><label for="sNaam">Bestuurder</label><input id="sNaam" autocomplete="name" placeholder="Gaico van Woerkom"></div>
-    <div style="grid-column:1/-1"><label for="sThuis">Thuisadres</label><div class="adrrow"><input id="sThuis" autocomplete="off" placeholder="Straat 1, Plaats"><button class="del" type="button" data-unfav="Thuis" data-f="sThuis" aria-label="Thuisadres verwijderen" style="width:auto;padding:0 12px">Verwijderen</button></div></div>
-    <div style="grid-column:1/-1"><label for="sWerk">Werkadres (optioneel)</label><div class="adrrow"><input id="sWerk" autocomplete="off" placeholder="Straat 1, Plaats"><button class="del" type="button" data-unfav="Werk" data-f="sWerk" aria-label="Werkadres verwijderen" style="width:auto;padding:0 12px">Verwijderen</button></div></div>
   </div>
   <div class="acts"><button class="pri" id="sSave" type="button">Opslaan</button><button class="ghost" data-close type="button">Sluiten</button></div>
 </div></div>
@@ -311,7 +315,7 @@ function renderChips(){
   const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a))recent.push(a);if(recent.length>=2)break}
   const items=[...favs().map(f=>({l:f.naam,a:f.adr})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
   $('chips').innerHTML=items.map((x,i)=>`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
-  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){$('bSet').click();setTimeout(()=>$('sThuis').focus(),50);return}const x=items[+b.dataset.i];$('adr').value=x.a;const f=favs().find(f=>f.adr===x.a);if(f&&f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1};flash('')};
+  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;const f=favs().find(f=>f.adr===x.a);if(f&&f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1};flash('')};
 }
 $('adr').addEventListener('focus',()=>{try{$('adr').select()}catch(e){}});
 async function locate(force){
@@ -435,7 +439,15 @@ $('eSave').addEventListener('click',()=>{
   saveRit(n);$('ovEd').classList.remove('show');autoBackupSoon();
 });
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
-function renderMgr(){
+function renderMgrFav(){
+  $('mFav').innerHTML=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}"></div><div class="b"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" class="del" data-favdel="${n}">Verwijderen</button>`:''}</div></div>`}).join('');
+}
+$('mFav').addEventListener('click',e=>{
+  const sv=e.target.closest('[data-favsave]'),dl=e.target.closest('[data-favdel]');
+  if(sv){const n=sv.dataset.favsave,v=$('fav'+n).value.trim();if(!v){flash('Vul eerst een adres in.','fMsg');return}setFav(n,v);render();flash(n+'adres opgeslagen.','fMsg',true)}
+  if(dl){const n=dl.dataset.favdel;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';return}setFav(n,'');render();flash(n+'adres verwijderd.','fMsg',true)}
+});
+function renderMgr(){if(!document.activeElement?.id?.startsWith('fav'))renderMgrFav();
   const rs=sorted().reverse();
   $('mList').innerHTML=rs.length?rs.map(r=>`<div class="mrow"><div class="t"><b>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</b>${r.status==='open'?' <span class="tag p">onderweg</span>':''} ${esc(r.t1||'')}${r.t2?' tot '+esc(r.t2):''}<small>${esc(r.a1||'?')} naar ${esc(r.a2||'?')}</small><small>${fmt(r.k1)} tot ${fmt(r.k2)} · ${r.status==='open'?'':fmt(kmOf(r))+' km · '}${esc(r.soort)}${r.proj?' · '+esc(r.proj):''}</small></div><div class="b"><button type="button" data-ed="${esc(r.id)}">Aanpassen</button><button type="button" class="del" data-del="${esc(r.id)}">Verwijderen</button></div></div>`).join(''):'<div class="empty">Nog geen ritten.</div>';
 }
@@ -450,9 +462,8 @@ $('bBack').addEventListener('click',()=>showMgr(false));
 $('bAdd').addEventListener('click',()=>openEd(null));
 
 /* ---------- auto ---------- */
-$('ovSet').addEventListener('click',e=>{const b=e.target.closest('[data-unfav]');if(!b)return;$(b.dataset.f).value='';setFav(b.dataset.unfav,'');render();b.textContent='Verwijderd';setTimeout(()=>b.textContent='Verwijderen',1500)});
-$('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('sThuis').value=favs().find(f=>f.naam==='Thuis')?.adr||'';$('sWerk').value=favs().find(f=>f.naam==='Werk')?.adr||'';$('ovSet').classList.add('show')});
-$('sSave').addEventListener('click',()=>{auto={...auto,merk:$('sMerk').value.trim(),type:$('sType').value.trim(),kenteken:$('sKent').value.trim().toUpperCase(),sinds:$('sStart').value,naam:$('sNaam').value.trim()};setFav('Thuis',$('sThuis').value.trim());setFav('Werk',$('sWerk').value.trim());persist();render();greet();$('ovSet').classList.remove('show')});
+$('bSet').addEventListener('click',()=>{$('sMerk').value=auto.merk||'';$('sType').value=auto.type||'';$('sKent').value=auto.kenteken||'';$('sStart').value=auto.sinds||'';$('sNaam').value=auto.naam||'';$('ovSet').classList.add('show')});
+$('sSave').addEventListener('click',()=>{auto={...auto,merk:$('sMerk').value.trim(),type:$('sType').value.trim(),kenteken:$('sKent').value.trim().toUpperCase(),sinds:$('sStart').value,naam:$('sNaam').value.trim()};persist();render();greet();$('ovSet').classList.remove('show')});
 for(const o of document.querySelectorAll('.ov'))o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))o.classList.remove('show')});
 addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.querySelectorAll('.ov'))o.classList.remove('show')});
 
