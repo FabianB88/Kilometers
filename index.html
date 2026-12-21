@@ -107,7 +107,7 @@ body.mgr .main{display:none}body:not(.mgr) #beheer{display:none}
 
   <div class="grid2">
     <div><label for="km" id="kmL">Kilometerstand bij vertrek</label><input id="km" class="kmin" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-    <div><label for="adr" id="adrL">Vertrekadres</label><div class="adrrow"><input id="adr" type="search" enterkeyhint="done" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div><div class="chips" id="chips"></div></div>
+    <div style="grid-column:1/-1"><label for="adr" id="adrL">Vertrekadres</label><div class="adrrow"><input id="adr" type="search" enterkeyhint="done" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button></div><div class="chips" id="chips"></div></div>
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
@@ -306,16 +306,21 @@ async function reverse(la,lo){
 /* vaste adressen */
 function favs(){if(!Array.isArray(auto.favs))auto.favs=[];return auto.favs}
 function setFav(naam,adr){const old=favs().find(x=>x.naam===naam);let f=favs().filter(x=>x.naam!==naam);if(adr)f.push(old&&old.adr===adr?old:{naam,adr});const rk=x=>x.naam==='Thuis'?0:x.naam==='Werk'?1:2;auto.favs=f.map((x,i)=>[x,i]).sort((a,b)=>rk(a[0])-rk(b[0])||a[1]-b[1]).map(x=>x[0]);persist();geoFavs()}
-async function geocode(q){try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q))).json();return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
+async function geo1(q){try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q))).json();return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
+function variants(q){const v=[q,q.replace(/\bmeester\b/i,'Mr.'),q.replace(/\bmr\.?\s/i,'Meester '),q.replace(/\bdokter\b/i,'Dr.'),q.replace(/\bsint\b/i,'St.')];return [...new Set(v)]}
+async function geocode(q){for(const v of variants(q)){const g=await geo1(v);if(g)return g;await new Promise(r=>setTimeout(r,1100))}return null}
 async function geoFavs(){let ch=false;for(const f of favs())if(f.la==null&&f.adr){const g=await geocode(f.adr);if(g){f.la=g.la;f.lo=g.lo;ch=true}}if(ch)persist()}
 function dist(a,b){const R=6371e3,r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.sqrt(x*x+y*y)*R}
 function nearFav(p){let best=null,bd=1e9;for(const f of favs()){if(f.la==null)continue;const d=dist(p,f);if(d<bd){bd=d;best=f}}return best&&bd<=Math.max(250,(p.acc||0)+100)?best:null}
-async function placeName(p){const f=nearFav(p);if(f)return {adr:f.adr,fav:f};return {adr:await reverse(p.la,p.lo)}}
+function parseAdr(a){const t=String(a||'').toLowerCase().replace(/\bmr\.?\s|\bmeester\s/g,'mr ').replace(/\bdr\.?\s|\bdokter\s/g,'dr ').replace(/[.]/g,'').replace(/\s+/g,' ').trim();const [st,...rest]=t.split(',');const m=st.trim().match(/^(.*?)\s*(\d+)\s*\w?$/);return {straat:(m?m[1]:st).trim(),nr:m?+m[2]:null,plaats:rest.join(',').trim()}}
+function textFav(a){const r=parseAdr(a);if(!r.straat)return null;for(const f of favs()){const q=parseAdr(f.adr);if(q.straat===r.straat&&(!q.plaats||!r.plaats||q.plaats===r.plaats)&&(q.nr==null||r.nr==null||Math.abs(q.nr-r.nr)<=10))return f}return null}
+function learnFav(f,p){if(!f||!p||p.fav||(p.acc||0)>300)return;if(f.la==null){f.la=p.la;f.lo=p.lo;persist()}}
+async function placeName(p){const f=nearFav(p);if(f)return {adr:f.adr,fav:f};const a=await reverse(p.la,p.lo);const t=a&&textFav(a);if(t){learnFav(t,p);return {adr:t.adr,fav:t}}return {adr:a}}
 function renderChips(){
-  const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a))recent.push(a);if(recent.length>=2)break}
+  const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a)&&!textFav(a))recent.push(a);if(recent.length>=2)break}
   const items=[...favs().map(f=>({l:f.naam,a:f.adr})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
   $('chips').innerHTML=items.map((x,i)=>`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
-  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;const f=favs().find(f=>f.adr===x.a);if(f&&f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1};flash('')};
+  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;const f=favs().find(f=>f.adr===x.a);if(f){if(f.la==null&&loc&&Date.now()-loc.t<5*60000)learnFav(f,loc);if(f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1}}flash('')};
 }
 $('adr').addEventListener('focus',()=>{try{$('adr').select()}catch(e){}});
 async function locate(force){
@@ -440,13 +445,14 @@ $('eSave').addEventListener('click',()=>{
 });
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
 function renderMgrFav(){
-  const fixed=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}"></div><div class="b"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" class="del" data-favdel="${esc(n)}">Verwijderen</button>`:''}</div></div>`}).join('');
-  const extra=favs().filter(f=>f.naam!=='Thuis'&&f.naam!=='Werk').map(f=>`<div class="mrow"><div class="t"><b>${esc(f.naam)}</b><small>${esc(f.adr)}</small></div><div class="b"><button type="button" class="del" data-favdel="${esc(f.naam)}">Verwijderen</button></div></div>`).join('');
+  const fixed=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}">${f?`<small>${f.la!=null?'Locatie bekend, wordt herkend via GPS':'Locatie nog onbekend: tik op Ik ben hier nu als je er bent'}</small>`:''}</div><div class="b" style="flex-wrap:wrap;justify-content:flex-end"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" data-favhere="${esc(n)}">Ik ben hier nu</button>`:''}${f?`<button type="button" class="del" data-favdel="${esc(n)}">Verwijderen</button>`:''}</div></div>`}).join('');
+  const extra=favs().filter(f=>f.naam!=='Thuis'&&f.naam!=='Werk').map(f=>`<div class="mrow"><div class="t"><b>${esc(f.naam)}</b><small>${esc(f.adr)}</small><small>${f.la!=null?'Locatie bekend':'Locatie nog onbekend'}</small></div><div class="b" style="flex-wrap:wrap;justify-content:flex-end"><button type="button" data-favhere="${esc(f.naam)}">Ik ben hier nu</button><button type="button" class="del" data-favdel="${esc(f.naam)}">Verwijderen</button></div></div>`).join('');
   $('mFav').innerHTML=fixed+`<h3 style="font-size:16px;margin:16px 0 4px">Vaste eindpunten</h3><p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Klanten of locaties waar je vaak heen rijdt.</p>`+(extra||'<div class="empty" style="padding:6px 0">Nog geen vaste eindpunten.</div>')+
   `<div class="grid2" style="margin-top:6px"><div><label for="favNewN">Naam</label><input id="favNewN" autocomplete="off" placeholder="Bijvoorbeeld Klant Jansen"></div><div><label for="favNewA">Adres</label><input id="favNewA" autocomplete="off" placeholder="Straat 1, Plaats"></div></div><div class="acts" style="margin-top:10px"><button type="button" class="pri" id="favAdd">Eindpunt toevoegen</button></div>`;
 }
 $('mFav').addEventListener('click',e=>{
-  const sv=e.target.closest('[data-favsave]'),dl=e.target.closest('[data-favdel]');
+  const sv=e.target.closest('[data-favsave]'),dl=e.target.closest('[data-favdel]'),hr=e.target.closest('[data-favhere]');
+  if(hr){const f=favs().find(x=>x.naam===hr.dataset.favhere);if(!f)return;hr.disabled=true;hr.textContent='Locatie ophalen…';getPos(15000).then(p=>{hr.disabled=false;if(!p){flash('Geen GPS-locatie gevonden. Sta locatie toe en probeer het opnieuw.','fMsg');renderMgrFav();return}f.la=p.la;f.lo=p.lo;persist();renderMgrFav();renderChips();flash(f.naam+': locatie opgeslagen'+(p.acc>100?' (nauwkeurig tot ongeveer '+p.acc+' m)':'')+'. Hier vult de app voortaan '+f.adr+' in.','fMsg',true)});return}
   if(sv){const n=sv.dataset.favsave,v=$('fav'+n).value.trim();if(!v){flash('Vul eerst een adres in.','fMsg');return}setFav(n,v);render();flash(n+'adres opgeslagen.','fMsg',true)}
   if(dl){const n=dl.dataset.favdel;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';return}setFav(n,'');render();flash(n+' verwijderd.','fMsg',true)}
   if(e.target.closest('#favAdd')){const n=$('favNewN').value.trim(),a=$('favNewA').value.trim();
