@@ -99,12 +99,15 @@ body.mgr .main,body.his .main{display:none}body:not(.mgr) #beheer{display:none}b
   <div class="car"><span class="plate" id="plate">KENTEKEN</span><button id="bMgr" type="button">Beheer</button><button id="bSet" type="button">Auto</button></div>
 </div></header>
 
+<div class="wrap" id="errW" style="padding-bottom:0" hidden><div class="warnbox" style="margin:0"><b>Opslaan op dit toestel lukt niet.</b> Sluit de app nog niet. Tik hieronder op de knop om je ritten veilig te stellen, en maak daarna ruimte vrij op je telefoon.<div class="tools"><button type="button" id="errB">Ritten nu veiligstellen</button></div></div></div>
+
 <section class="greet main"><div class="wrap">
   <h2 id="hallo">Goedemorgen Gaico</h2>
   <blockquote class="quote"><p id="qT"></p><cite id="qA"></cite></blockquote>
 </div></section>
 
 <section class="hero main"><div class="wrap"><div class="panel">
+  <div class="warnbox" id="bakW" style="margin:0 0 14px" hidden>Je hebt al een week geen bevestigde back-up van je ritten.<div class="tools"><button type="button" id="bakGo">Naar back-up</button></div></div>
   <div class="phase"><h2 id="phT">Vertrek</h2><span class="clock" id="clock"></span></div>
   <div class="since" id="since" hidden></div>
   <div class="warnbox" id="late" hidden><div id="lateT"></div><div class="tools"><button type="button" id="lateB">Rit aanpassen</button></div></div>
@@ -146,8 +149,8 @@ body.mgr .main,body.his .main{display:none}body:not(.mgr) #beheer{display:none}b
     <div id="tMnd"></div>
   </div>
   <div class="card">
-    <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Nu back-up maken</button><button id="bRes" type="button">Terugzetten</button></div></div>
-    <input type="file" id="resFile" accept=".json,application/json" hidden>
+    <div class="head"><h2>Back-up</h2><div class="tools"><button id="bBak" type="button">Nu back-up maken</button><button id="bSend" type="button" hidden>Naar mezelf sturen</button><button id="bRes" type="button">Terugzetten</button></div></div>
+    <input type="file" id="resFile" accept=".json,.txt,application/json,text/plain" hidden>
     <label class="chk"><input type="checkbox" id="autoBak" checked> Automatisch een back-up opslaan na elke rit</label>
     <div class="tools" id="dirRow" hidden><button id="bDir" type="button">Map kiezen</button><button class="ghost" id="bDirOff" type="button" hidden>Terug naar Downloads</button></div>
     <div style="font-size:14px;color:var(--mute);margin-top:8px" id="bakInfo"></div>
@@ -229,11 +232,37 @@ let ritten=[],auto={},log=[],soort='zakelijk',loc=null;
 let adrSrc=null,adrPos=null,formGen=0; // adrSrc: 'gps' = automatisch, 'hand' = zelf gekozen
 
 /* ---------- opslag ---------- */
-function load(){try{const o=JSON.parse(localStorage.getItem(LK)||'{}');ritten=Array.isArray(o.ritten)?o.ritten:[];auto=o.auto||{};log=Array.isArray(o.log)?o.log:[]}catch(e){}
+let lastRaw=null,pend=0;
+function load(){ // geeft 'ok', 'leeg' of 'kapot'
+  let raw=null;try{raw=localStorage.getItem(LK)}catch(e){}
+  if(raw==null)return 'leeg';
+  return parseRaw(raw)?'ok':'kapot';
+}
+function parseRaw(raw){
+  let o;try{o=JSON.parse(raw)}catch(e){return false}
+  if(!o||typeof o!=='object'||!Array.isArray(o.ritten))return false;
+  ritten=o.ritten.filter(r=>r&&r.id&&r.datum);auto=o.auto&&typeof o.auto==='object'?o.auto:{};log=Array.isArray(o.log)?o.log:[];lastRaw=raw;
   // oude versies noteerden een download als geslaagde back-up; dat is nooit bevestigd
-  if(!auto.bakV){if(auto.backup)auto.bakTry=auto.backup;delete auto.backup;auto.bakV=1}}
-function persist(){try{localStorage.setItem(LK,JSON.stringify({ritten,auto,log}))}catch(e){flash('Opslaan op dit apparaat lukte niet.')}}
-function saveRit(r){const i=ritten.findIndex(x=>x.id===r.id);if(i<0)ritten.push(r);else ritten[i]=r;persist();render()}
+  if(!auto.bakV){if(auto.backup)auto.bakTry=auto.backup;delete auto.backup;auto.bakV=1}
+  return true;
+}
+function persist(){
+  const raw=JSON.stringify({ritten,auto,log});let good=false;
+  try{localStorage.setItem(LK,raw);good=localStorage.getItem(LK)===raw}catch(e){}
+  if(good)lastRaw=raw;
+  $('errW').hidden=good;kvSet('data',raw); // tweede kopie in een andere opslag
+  return good;
+}
+// Is de app ook in een ander tabblad open, neem dan eerst de nieuwste stand over
+function sync(){
+  let raw;try{raw=localStorage.getItem(LK)}catch(e){return}
+  if(raw===lastRaw||!$('errW').hidden)return;
+  if(raw==null){if(ritten.length)persist();return}
+  if(parseRaw(raw))render();
+}
+addEventListener('storage',sync);addEventListener('focus',sync);addEventListener('pageshow',sync);
+document.addEventListener('click',sync,true);
+function saveRit(r){sync();const i=ritten.findIndex(x=>x.id===r.id);if(i<0)ritten.push(r);else ritten[i]=r;const g=persist();render();return g}
 const LF=['datum','t1','t2','k1','k2','a1','a2','soort','route','omrij'];
 const snap=r=>{const o={};for(const k of LF)o[k]=r[k]??(k==='omrij'?0:k==='k1'||k==='k2'?null:'');return o};
 function addLog(act,oud,nieuw){const r=oud||nieuw;log.push({rit:r.id,act,ts:Date.now(),oud:oud?snap(oud):null,nieuw:nieuw?snap(nieuw):null})}
@@ -250,6 +279,8 @@ const priveKm=r=>r.soort==='privé'?kmOf(r):(+r.omrij||0);
 const zakKm=r=>kmOf(r)-priveKm(r);
 
 /* ---------- formulier ---------- */
+let soortRit=null;
+function kiesSoort(v){setSoort(v);const o=open();if(o&&o.soort!==v)saveRit({...o,soort:v})}
 function setSoort(v){soort=v;for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function flash(t,el='msg',good){const m=$(el);m.textContent=t||'';m.classList.toggle('show',!!t);m.classList.toggle('ok',!!good)}
 function renderForm(){
@@ -259,7 +290,7 @@ function renderForm(){
   $('adrL').textContent=o?'Aankomstadres':'Vertrekadres';
   $('bGo').textContent=o?'Rit afronden':'Start rit';
   $('bCancel').hidden=!o;$('extra').hidden=!o;$('since').hidden=!o;
-  if(o){$('since').textContent='Onderweg sinds '+(o.datum===today()?'':dLbl(o.datum)+' ')+o.t1+' vanaf '+(o.a1||'onbekend adres')+', beginstand '+fmt(o.k1)+' km ('+o.soort+')';setSoort(o.soort);$('km').placeholder=fmt(o.k1);if(!$('proj').value&&o.proj)$('proj').value=o.proj}
+  if(o){$('since').textContent='Onderweg sinds '+(o.datum===today()?'':dLbl(o.datum)+' ')+o.t1+' vanaf '+(o.a1||'onbekend adres')+', beginstand '+fmt(o.k1)+' km ('+o.soort+')';if(soortRit!==o.id+o.soort){soortRit=o.id+o.soort;setSoort(o.soort)}$('km').placeholder=fmt(o.k1);if(!$('proj').value&&o.proj)$('proj').value=o.proj}
   else $('km').placeholder=lastEnd()!=null?fmt(lastEnd()):'0';
   renderLate();
 }
@@ -276,70 +307,108 @@ $('gapAdd').addEventListener('click',()=>{
   openEd(null,{k1:v?.k2,k2:toNum($('km').value),a1:v?.a2||'',a2:$('adr').value.trim()});
 });
 $('gapGo').addEventListener('click',()=>{$('gap').hidden=true;go(true)});
+$('bakGo').addEventListener('click',()=>$('bBak').scrollIntoView({block:'center'}));
 $('km').addEventListener('input',()=>{$('gap').hidden=true});
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})+' · '+hm(d);renderLate()}
-$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSoort(b.dataset.v)});
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)kiesSoort(b.dataset.v)});
 
 $('bGo').addEventListener('click',()=>go(false));
-async function go(gapOk){
+let bezig=true; // pas vrij als de gegevens geladen zijn
+async function go(gapOk){ // bezig + korte pauze: een dubbele tik mag nooit een tweede rit starten
+  if(bezig)return;bezig=true;let klaar=false;
+  try{klaar=await rit(gapOk)}catch(e){flash('Er ging iets mis. Kijk in de lijst of de rit er staat.')}
+  $('bGo').disabled=true;renderForm();
+  setTimeout(()=>{bezig=false;$('bGo').disabled=false},klaar?1500:0);
+}
+let akkoord='';
+function twijfel(o,km){ // onwaarschijnlijke eindstand? dan eerst bevestigen
+  const d=km-o.k1,u=(Date.now()-(o.ts1||Date.now()))/36e5;
+  if(d===0)return 'Dat is een rit van 0 km.';
+  if(d>1500)return 'Dat is een rit van '+fmt(d)+' km.';
+  if(o.ts1&&d>20&&d>160*u)return 'Dat is '+fmt(d)+' km in '+Math.max(1,Math.round(u*60))+' minuten.';
+  if(o.g1&&loc&&!(o.g1.acc>300)&&!(loc.acc>300)){const h=dist(o.g1,loc)/1000;if(h>2&&d<h*.9)return 'De teller geeft '+fmt(d)+' km aan, maar je bent hemelsbreed al '+Math.round(h)+' km van het vertrekpunt.'}
+  return '';
+}
+async function rit(gapOk){
   if(dirHandle&&dirOk!==true)dirPerm(true);
-  flash('');$('gap').hidden=true;const o=open();let km=toNum($('km').value);
+  flash('');$('gap').hidden=true;
   // Verse positie vastleggen, behalve als er een vast adres is gekozen
   if(!(loc&&loc.fav)&&(!loc||Date.now()-loc.t>30000)){
     $('bGo').disabled=true;$('bGo').textContent='Locatie vastleggen…';
     const p=await getPos(8000,5000);
     if(p)loc=p;else if(loc&&Date.now()-loc.t>3*60000)loc=null;
-    $('bGo').disabled=false;renderForm();
   }
-  let adr=$('adr').value.trim();
+  sync();const o=open(),knop=o?'Rit afronden':'Start rit';let km=toNum($('km').value),adr=$('adr').value.trim();
   if(adr&&adrSrc==='gps'){
-    if(!loc){adrSrc='hand';flash('Geen actuele GPS-locatie. Klopt dit adres: '+adr+'? Pas het zo nodig aan en tik dan nogmaals op '+$('bGo').textContent+'.');return}
+    if(!loc){adrSrc='hand';flash('Geen actuele GPS-locatie. Klopt dit adres: '+adr+'? Pas het zo nodig aan en tik dan nogmaals op '+knop+'.');return false}
     // Adres hoort bij een eerdere plek (bijvoorbeeld een tankstop): opnieuw laten bepalen
     if(!adrPos||dist(loc,adrPos)>100)adr='';
   }
+  // Vast adres zelf gekozen terwijl de plek nog onbekend was: nu pas onthouden
+  if(adr&&adrSrc==='hand'){const f=favs().find(f=>f.adr===adr);if(f&&f.la==null&&loc&&!loc.fav&&Date.now()-loc.t<60000)learnFav(f,loc)}
+  const vaag=!adr&&loc&&!loc.fav&&loc.acc>300;
   if(!o){
-    if(km==null&&lastEnd()!=null)km=lastEnd();
-    if(km==null){flash('Spreek of typ de kilometerstand.');return}
-    const le=lastEnd();
-    if(le!=null&&km<le){flash('Deze stand ('+fmt(km)+') is lager dan de vorige eindstand ('+fmt(le)+'). Controleer het getal.');return}
-    if(le!=null&&km>le&&!gapOk){$('km').value=fmt(km);$('gapT').textContent='De vorige rit eindigde op '+fmt(le)+', nu staat de teller op '+fmt(km)+'. Er ontbreekt '+fmt(km-le)+' km. Ben je een rit vergeten?';$('gap').hidden=false;$('gap').scrollIntoView({block:'nearest'});return}
-    const r={id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,proj:$('proj').value.trim(),ts1:Date.now()};
-    saveRit(r);clearForm();flash('Rit gestart om '+hm()+'. Goede reis.','msg',true);
-    if(!adr)needAdr(r.id,'a1',r.g1);
+    const le=lastEnd(),over=km==null&&le!=null;if(over)km=le;
+    if(km==null){flash('Spreek of typ de kilometerstand.');return false}
+    if(le!=null&&km<le){flash('Deze stand ('+fmt(km)+') is lager dan de vorige eindstand ('+fmt(le)+'). Controleer het getal. Klopt de vorige rit niet, pas die dan aan via Beheer.');return false}
+    if(le!=null&&km>le&&!gapOk){$('km').value=fmt(km);$('gapT').textContent='De vorige rit eindigde op '+fmt(le)+', nu staat de teller op '+fmt(km)+'. Er ontbreekt '+fmt(km-le)+' km. Ben je een rit vergeten?';$('gap').hidden=false;$('gap').scrollIntoView({block:'nearest'});return false}
+    const r={id:uid(),status:'open',datum:today(),t1:hm(),k1:km,a1:adr,g1:loc,soort,proj:'',ts1:Date.now()};
+    if(!saveRit(r))return true;
+    clearForm();flash('Rit gestart om '+r.t1+' ('+r.soort+'), beginstand '+fmt(km)+' km.'+(over?' Die is overgenomen van je vorige rit. Klopt dat niet met je teller, tik dan op Rit annuleren en vul de juiste stand in.':' Goede reis.'),'msg',true);
+    if(!adr)needAdr(r.id,'a1',r.g1,vaag);
   }else{
-    if(km==null){flash('Spreek of typ de eindstand.');return}
-    if(km<o.k1){flash('De eindstand ('+fmt(km)+') is lager dan de beginstand ('+fmt(o.k1)+').');return}
-    if(km-o.k1>1500&&!$('bGo').dataset.ok){$('bGo').dataset.ok=1;flash('Dat is een rit van '+fmt(km-o.k1)+' km. Klopt dat? Tik nogmaals op Rit afronden.');return}
-    delete $('bGo').dataset.ok;
-    const r={...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:toNum($('omrij').value)||0,proj:$('proj').value.trim()||o.proj||'',ts2:Date.now()};
-    saveRit(r);clearForm();flash('Rit van '+fmt(km-o.k1)+' km opgeslagen.','msg',true);
-    const wacht=adr?null:needAdr(r.id,'a2',r.g2);
+    if(km==null){flash('Spreek of typ de eindstand.');return false}
+    if(km<o.k1){flash('De eindstand ('+fmt(km)+') is lager dan de beginstand ('+fmt(o.k1)+').');return false}
+    const om=toNum($('omrij').value)||0;
+    if(om>km-o.k1){flash('De privé-omrijkilometers ('+fmt(om)+') zijn meer dan de hele rit ('+fmt(km-o.k1)+' km).');return false}
+    const tw=twijfel(o,km);
+    if(tw&&akkoord!==o.id+km){akkoord=o.id+km;flash(tw+' Klopt '+fmt(km)+'? Pas het getal aan, of tik nogmaals op Rit afronden.');return false}
+    akkoord='';
+    const r={...o,status:'klaar',t2:hm(),k2:km,a2:adr,g2:loc,soort,route:$('route').value.trim(),omrij:om,ts2:Date.now()};
+    if(!saveRit(r))return true;
+    clearForm();setSoort('zakelijk');flash('Rit van '+fmt(km-o.k1)+' km opgeslagen ('+r.soort+').','msg',true);
+    const wacht=adr?null:needAdr(r.id,'a2',r.g2,vaag);
     checkRoute(r.id,true);
-    await Promise.race([wacht,new Promise(z=>setTimeout(z,6000))]);autoBackup();
+    Promise.race([wacht,new Promise(z=>setTimeout(z,6000))]).then(autoBackup);
   }
+  return true;
 }
 
 /* ---------- routecheck via OpenStreetMap ---------- */
 const DREMPEL=0.10;
 const devOf=r=>r.osm?(kmOf(r)-r.osm)/r.osm:null;
+async function jget(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{return await (await fetch(u,{signal:c.signal})).json()}finally{clearTimeout(t)}}
 async function checkRoute(id,tell){
   const r=ritten.find(x=>x.id===id);if(!r||!r.g1||!r.g2)return;
-  try{
+  pend++;try{
     const u='https://router.project-osrm.org/route/v1/driving/'+r.g1.lo+','+r.g1.la+';'+r.g2.lo+','+r.g2.la+'?overview=false';
-    const j=await (await fetch(u)).json();
+    const j=await jget(u);
     if(j.code!=='Ok'||!j.routes?.[0])return;
     const km=Math.round(j.routes[0].distance/100)/10;
     const cur=ritten.find(x=>x.id===id);if(!cur)return;
     saveRit({...cur,osm:km});
     const d=devOf({...cur,osm:km});
     if(tell&&km>=2&&d!=null&&Math.abs(d)>DREMPEL)flash('Gereden '+fmt(kmOf(cur))+' km, maar de route volgens OpenStreetMap is '+fmt(km)+' km ('+(d>0?'+':'')+Math.round(d*100)+'%). Klopt de kilometerstand? Reed je om, tik dan op de rit en vul de afwijkende route in.');
-  }catch(e){}
+  }catch(e){}finally{pend--}
 }
-async function needAdr(id,key,g){
-  const a=g?(await placeName(g)).adr:null,cur=ritten.find(x=>x.id===id);if(!cur||cur[key])return;
-  if(a)saveRit({...cur,[key]:a});
-  else flash('Het '+(key==='a1'?'vertrekadres':'aankomstadres')+' kon niet worden bepaald. Vul het in via Beheer, Aanpassen.');
+async function needAdr(id,key,g,vaag,stil){
+  const wat=key==='a1'?'vertrekadres':'aankomstadres';pend++;
+  try{
+    const a=g?(await placeName(g)).adr:null,cur=ritten.find(x=>x.id===id);if(!cur||cur[key])return;
+    if(a){saveRit({...cur,[key]:a});if(vaag)flash('De GPS was onnauwkeurig. Controleer het '+wat+': '+a+'. Aanpassen kan via Beheer.')}
+    else if(!stil)flash('Het '+wat+' kon nu niet worden bepaald. '+(g?'De app probeert het later opnieuw. Vul het anders in via Beheer.':'Vul het in via Beheer, Aanpassen.'));
+  }finally{pend--}
 }
+// Adressen en routes die zonder internet niet lukten, alsnog ophalen
+let vult=false;
+async function vulAan(){
+  if(vult||navigator.onLine===false)return;vult=true;let n=0;
+  try{for(const {id} of [...ritten]){
+    for(const [k,g] of [['a1','g1'],['a2','g2']]){const r=ritten.find(x=>x.id===id);if(r&&!r.bewerkt&&!r[k]&&r[g]&&n<20){n++;await needAdr(id,k,r[g],false,true);await new Promise(z=>setTimeout(z,1100))}}
+    const r=ritten.find(x=>x.id===id);if(r&&r.status!=='open'&&r.osm==null&&r.g1&&r.g2&&n<20){n++;await checkRoute(id,false);await new Promise(z=>setTimeout(z,1100))}
+  }}finally{vult=false}
+}
+addEventListener('online',vulAan);
 function clearForm(){for(const i of ['km','adr','route','omrij','proj'])$(i).value='';loc=null;adrSrc=null;adrPos=null;formGen++;$('heard').textContent='';$('adr').placeholder='Straat, plaats'}
 $('bCancel').addEventListener('click',()=>{const b=$('bCancel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Rit annuleren'},4000);return}delete b.dataset.sure;b.textContent='Rit annuleren';const o=open();if(o)delRit(o.id,'geannuleerd')});
 $('km').addEventListener('blur',()=>{const n=toNum($('km').value);if(n!=null)$('km').value=fmt(n)});
@@ -354,15 +423,15 @@ function getPos(timeout=15000,maxAge=30000){
   });
 }
 async function reverse(la,lo){
-  try{const j=await (await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo)).json();return fmtAdr(j.address)||null}catch(e){return null}
+  try{const j=await jget('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=nl&lat='+la+'&lon='+lo);return fmtAdr(j.address)||null}catch(e){return null}
 }
 /* vaste adressen */
 function favs(){if(!Array.isArray(auto.favs))auto.favs=[];return auto.favs}
 function setFav(naam,adr){const old=favs().find(x=>x.naam===naam);let f=favs().filter(x=>x.naam!==naam);if(adr)f.push(old&&old.adr===adr?old:{naam,adr});const rk=x=>x.naam==='Thuis'?0:x.naam==='Werk'?1:2;auto.favs=f.map((x,i)=>[x,i]).sort((a,b)=>rk(a[0])-rk(b[0])||a[1]-b[1]).map(x=>x[0]);persist();geoFavs()}
-async function geo1(q){try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q))).json();return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
+async function geo1(q){try{const j=await jget('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=nl&q='+encodeURIComponent(q));return j[0]?{la:+(+j[0].lat).toFixed(5),lo:+(+j[0].lon).toFixed(5)}:null}catch(e){return null}}
 function variants(q){const v=[q,q.replace(/\bmeester\b/i,'Mr.'),q.replace(/\bmr\.?\s/i,'Meester '),q.replace(/\bdokter\b/i,'Dr.'),q.replace(/\bsint\b/i,'St.')];return [...new Set(v)]}
 async function geocode(q){for(const v of variants(q)){const g=await geo1(v);if(g)return g;await new Promise(r=>setTimeout(r,1100))}return null}
-async function geoFavs(){let ch=false;for(const f of favs())if(f.la==null&&f.adr){const g=await geocode(f.adr);if(g){f.la=g.la;f.lo=g.lo;ch=true}}if(ch)persist()}
+async function geoFavs(){let ch=false;for(const {naam,adr} of [...favs()]){let f=favs().find(x=>x.naam===naam);if(!f||f.la!=null)continue;const g=await geocode(adr);f=favs().find(x=>x.naam===naam);if(g&&f&&f.adr===adr&&f.la==null){f.la=g.la;f.lo=g.lo;ch=true}}if(ch)persist()}
 function dist(a,b){const R=6371e3,r=Math.PI/180,x=(b.lo-a.lo)*r*Math.cos((a.la+b.la)/2*r),y=(b.la-a.la)*r;return Math.sqrt(x*x+y*y)*R}
 function nearFav(p){let best=null,bd=1e9;for(const f of favs()){if(f.la==null)continue;const d=dist(p,f);if(d<bd){bd=d;best=f}}return best&&bd<=Math.max(250,(p.acc||0)+100)?best:null}
 function parseAdr(a){const t=String(a||'').toLowerCase().replace(/\bmr\.?\s|\bmeester\s/g,'mr ').replace(/\bdr\.?\s|\bdokter\s/g,'dr ').replace(/[.]/g,'').replace(/\s+/g,' ').trim();const [st,...rest]=t.split(',');const m=st.trim().match(/^(.*?)\s*(\d+)\s*\w?$/);return {straat:(m?m[1]:st).trim(),nr:m?+m[2]:null,plaats:rest.join(',').trim()}}
@@ -373,7 +442,7 @@ function renderChips(){
   const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a)&&!textFav(a))recent.push(a);if(recent.length>=2)break}
   const items=[...favs().map(f=>({l:f.naam,a:f.adr})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
   $('chips').innerHTML=items.map((x,i)=>`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
-  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;adrSrc='hand';const f=favs().find(f=>f.adr===x.a);if(f){if(f.la==null&&loc&&Date.now()-loc.t<5*60000)learnFav(f,loc);if(f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1}}flash('')};
+  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;adrSrc='hand';const f=favs().find(f=>f.adr===x.a);if(f){if(f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1}}flash('')};
 }
 $('adr').addEventListener('input',()=>{adrSrc=$('adr').value.trim()?'hand':null;if(loc&&loc.fav)loc=null});
 $('adr').addEventListener('focus',()=>{try{$('adr').select()}catch(e){}});
@@ -386,7 +455,7 @@ async function locate(force){
   if(!p){$('adr').placeholder='Geen locatie, typ het adres';return}
   const {adr:a,fav}=await placeName(p);
   if(gen!==formGen||(!force&&adrSrc==='hand'))return;
-  loc=fav&&fav.la!=null?{...p,la:fav.la,lo:fav.lo}:p;
+  loc=fav&&fav.la!=null&&dist(p,fav)<1000?{...p,la:fav.la,lo:fav.lo}:p;
   if(a){$('adr').value=a;adrSrc='gps';adrPos=loc}
   else if(adrSrc==='gps'){$('adr').value='';adrSrc=null}
   $('adr').placeholder=a?'Straat, plaats':'Geen adres gevonden, typ het zelf';
@@ -411,15 +480,19 @@ function wordsToNum(run){
   return any?total+cur+pend:null;
 }
 function parseKm(t){
-  const s=t.toLowerCase().replace(/(\d)[.\s,](?=\d{3}\b)/g,'$1');
+  const s=t.toLowerCase().replace(/(\d+)\s*duizend(?:\s*(?:en\s*)?(\d{1,3})\b)?/g,(m,a,b)=>a+String(b||0).padStart(3,'0')).replace(/\b(?:\d ){3,6}\d\b/g,m=>m.replace(/ /g,'')).replace(/(\d)[.\s,](?=\d{3}\b)/g,'$1');
   const d=s.match(/\d{3,7}/g);if(d)return parseInt(d.sort((a,b)=>b.length-a.length)[0],10);
   let best=null;for(const r of s.match(RUNRE)||[]){const n=wordsToNum(r);if(n!=null&&n>=100&&(best==null||n>best))best=n}
   return best;
 }
 function applySpeech(t){
   const k=parseKm(t);if(k!=null)$('km').value=fmt(k);
-  if(/\bpriv[eé]\b/i.test(t))setSoort('privé');else if(/zakelijk/i.test(t))setSoort('zakelijk');
-  const am=t.match(/\b(?:naar|vanaf|vanuit|adres)\s+([^,.\d][^,.]*?)(?=\s*(?:,|\.|$|\bzakelijk\b|\bpriv[eé]\b))/i);if(am){$('adr').value=am[1].trim();adrSrc='hand';if(loc&&loc.fav)loc=null}
+  t=t.normalize('NFC');
+  if(/\bpriv[eé](?![a-zé])/i.test(t))kiesSoort('privé');else if(/zakelijk/i.test(t))kiesSoort('zakelijk');
+  // Bij vertrek telt alleen een vertrekplek, bij aankomst alleen een aankomstplek
+  const am=t.match(open()?/\b(?:naar|adres)\s+([^,.\d][^,.]*?)(?=\s*(?:,|\.|$|\bzakelijk\b|\bpriv[eé]))/i:/\b(?:vanaf|vanuit|adres)\s+([^,.\d][^,.]*?)(?=\s*(?:,|\.|$|\bzakelijk\b|\bpriv[eé]))/i);
+  if(am){const w=am[1].trim(),f=favs().find(f=>f.naam.toLowerCase()===w.toLowerCase());
+    if(f||!$('adr').value.trim()){$('adr').value=f?f.adr:w;adrSrc='hand';if(loc&&loc.fav)loc=null}}
   $('heard').innerHTML='Gehoord: <b>'+esc(t)+'</b>'+(k==null?' (geen kilometerstand herkend)':'');
 }
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,listening=false;
@@ -437,14 +510,18 @@ $('bMic').addEventListener('click',()=>{
 
 /* ---------- tabellen ---------- */
 function months(){const s=new Set(done().map(r=>r.datum.slice(0,7)));s.add(today().slice(0,7));return [...s].sort().reverse()}
+function grens(y){ // 500 km geldt voor een heel jaar; korter in gebruik = naar verhouding minder
+  const b=y+'-01-01',e=y+'-12-31',v=auto.sinds>b?auto.sinds:b,t=auto.tot&&auto.tot<e?auto.tot:e,D=d=>Date.UTC(...d.split('-').map((x,i)=>i===1?x-1:+x))/864e5;
+  const j=D(e)-D(b)+1;return Math.max(0,Math.floor(500*Math.max(0,D(t)-D(v)+1)/j));
+}
 function renderStats(){
   const ym=today().slice(0,7),y=today().slice(0,4),d=done();
   const m=d.filter(r=>r.datum.startsWith(ym)),yr=d.filter(r=>r.datum.startsWith(y));
-  const pY=yr.reduce((a,r)=>a+priveKm(r),0);
+  const pY=yr.reduce((a,r)=>a+priveKm(r),0),G=grens(y);
   $('stats').innerHTML=
    `<div class="stat"><span>Zakelijk deze maand</span><b>${fmt(m.reduce((a,r)=>a+zakKm(r),0))}</b><span>km in ${m.length} ritten</span></div>`+
    `<div class="stat"><span>Totaal ${y}</span><b>${fmt(yr.reduce((a,r)=>a+kmOf(r),0))}</b><span>km in ${yr.length} ritten</span></div>`+
-   `<div class="stat"><span>Privé ${y}</span><b>${fmt(pY)}</b><span>van 500 km grens bijtelling</span><div class="bar${pY>400?' hot':''}"><i style="width:${Math.min(100,pY/5)}%"></i></div></div>`+
+   `<div class="stat"><span>Privé ${y}</span><b>${fmt(pY)}</b><span>van ${G} km grens bijtelling${G<500?' (deel van het jaar)':''}</span><div class="bar${pY>G*.8?' hot':''}"><i style="width:${G?Math.min(100,pY/G*100):100}%"></i></div></div>`+
    `<div class="stat"><span>Huidige stand</span><b>${fmt(open()?open().k1:lastEnd())||'–'}</b><span>km</span></div>`;
 }
 function routeTag(r){
@@ -458,7 +535,7 @@ function renderRitten(){
   const f=sel.value;let rows='',prev=null,tot=0,n=0;
   for(const r of done()){
     const show=f==='all'||r.datum.startsWith(f);
-    if(show&&prev&&r.k1!==prev.k2)rows+=`<tr class="gap"><td colspan="7">Gat van ${fmt(r.k1-prev.k2)} km tussen ${fmt(prev.k2)} en ${fmt(r.k1)}. Ontbreekt er een rit?</td></tr>`;
+    if(show&&prev&&r.k1!==prev.k2)rows+=`<tr class="gap"><td colspan="7">${r.k1>prev.k2?`Gat van ${fmt(r.k1-prev.k2)} km tussen ${fmt(prev.k2)} en ${fmt(r.k1)}. Ontbreekt er een rit?`:`Overlap: deze rit begint op ${fmt(r.k1)}, maar de vorige eindigde op ${fmt(prev.k2)}. Controleer de standen en datums.`}</td></tr>`;
     prev=r;if(!show)continue;tot+=kmOf(r);n++;
     rows+=`<tr class="click" data-id="${esc(r.id)}"><td>${esc(new Date(r.datum+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}))}<br><small>${esc(r.t1)} tot ${esc(r.t2||'')}</small></td><td>${esc(r.a1)}</td><td>${esc(r.a2)}${r.route?`<br><small>via ${esc(r.route)}</small>`:''}</td><td class="n">${fmt(r.k1)}</td><td class="n">${fmt(r.k2)}</td><td class="n"><b>${fmt(kmOf(r))}</b>${r.omrij?`<br><small>${fmt(r.omrij)} privé</small>`:''}${routeTag(r)}</td><td><span class="tag${r.soort==='privé'?' p':''}">${esc(r.soort)}</span></td></tr>`;
   }
@@ -474,11 +551,12 @@ function renderBak(){
   const on=auto.autoBak!==false;$('autoBak').checked=on;$('dirRow').hidden=!window.showDirectoryPicker;$('bDirOff').hidden=!dirHandle;$('bDir').textContent=dirHandle?'Andere map kiezen':'Map kiezen';
   const dt=t=>new Date(t).toLocaleString('nl-NL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const wacht=auto.bakTry&&auto.bakTry>(auto.backup||0);
-  const when=(auto.backup?'Laatste bevestigde back-up: '+dt(auto.backup)+'. ':'Nog geen bevestigde back-up. ')+(wacht?'Op '+dt(auto.bakTry)+' is een back-upbestand naar Downloads gestuurd. De app kan niet zien of Chrome het heeft opgeslagen. Kijk of ritten-backup-... in je map Downloads staat. ':'');
+  const when=(auto.backup?'Laatste bevestigde back-up: '+dt(auto.backup)+'. ':'Nog geen bevestigde back-up. ')+(wacht?'Op '+dt(auto.bakTry)+' is een back-upbestand gemaakt (gewoonlijk in je map Downloads). De app kan niet zien of het echt is opgeslagen. Kijk of ritten-backup-... er staat. ':'');
   $('bakOkRow').hidden=!wacht;
   const where=dirHandle&&on?'Na elke rit wordt de back-up opgeslagen in de map "'+dirHandle.name+'" en meteen gecontroleerd.'+(dirOk===false?' Geef de app opnieuw toegang tot die map via Map kiezen, anders gaat de back-up naar Downloads.':''):on?'Tip: met Map kiezen controleert de app zelf of de back-up gelukt is.':'Automatische back-up staat uit. Maak dan zelf geregeld een back-up.';
   $('bakInfo').textContent=when+where;
   const old=!auto.backup||Date.now()-auto.backup>7*864e5;$('bakInfo').style.color=old&&done().length?'var(--warn)':'';
+  const eerste=done().reduce((m,r)=>Math.min(m,r.ts1||Infinity),Infinity);$('bakW').hidden=!(done().length&&Date.now()-(auto.backup||Math.min(eerste,Date.now()))>7*864e5);
 }
 function render(){$('plate').textContent=auto.kenteken||'KENTEKEN';renderForm();renderStats();renderRitten();renderMaand();renderAdrs();renderChips();renderBak();if(document.body.classList.contains('mgr'))renderMgr();if(document.body.classList.contains('his'))renderHist()}
 $('fM').addEventListener('change',renderRitten);
@@ -486,7 +564,9 @@ $('fM').addEventListener('change',renderRitten);
 /* ---------- bewerken en beheer ---------- */
 let edId=null;
 const EF=['eDat','eSrt','eT1','eT2','eK1','eK2','eA1','eA2','eRt','eOm','ePr'];
+let eAkk='';
 function openEd(r,pre){
+  eAkk='';
   edId=r?r.id:null;$('eTitle').textContent=r?'Rit aanpassen':'Rit toevoegen';$('eDel').hidden=!r;
   $('eDat').value=r?r.datum:today();$('eSrt').value=r?r.soort:'zakelijk';$('eT1').value=r?.t1||'';$('eT2').value=r?.t2||'';
   $('eK1').value=r?.k1??(r?'':lastEnd()??'');$('eK2').value=r?.k2??'';$('eA1').value=r?.a1||'';$('eA2').value=r?.a2||'';$('eRt').value=r?.route||'';$('eOm').value=r?.omrij||'';$('ePr').value=r?.proj||'';
@@ -498,14 +578,23 @@ $('eClr').addEventListener('click',()=>{for(const i of EF)if(i!=='eDat'&&i!=='eS
 $('eSave').addEventListener('click',()=>{
   const r=edId?ritten.find(x=>x.id===edId):null;const k1=toNum($('eK1').value),k2=toNum($('eK2').value);
   const isOpen=r&&r.status==='open'&&k2==null;
-  if(k1==null){flash('Vul de beginstand in.','eMsg');return}
+  sync();if(k1==null){flash('Vul de beginstand in.','eMsg');return}
   if(!isOpen&&(k2==null||k2<k1)){flash('Vul een eindstand in die hoger is dan de beginstand.','eMsg');return}
   if(!$('eDat').value){flash('Vul een datum in.','eMsg');return}
+  if($('eDat').value>today()||$('eDat').value<'2000-01-01'){flash('Deze datum kan niet kloppen.','eMsg');return}
+  const om=toNum($('eOm').value)||0;if(!isOpen&&om>k2-k1){flash('De privé-omrijkilometers zijn meer dan de hele rit ('+fmt(k2-k1)+' km).','eMsg');return}
+  const let_=[],bots=isOpen?null:ritten.find(x=>x.id!==edId&&(x.status==='open'?k2>x.k1&&k1>=x.k1||k2>x.k1&&k1<x.k1:k1<x.k2&&k2>x.k1));
+  if(bots)let_.push('de kilometerstanden overlappen met de rit van '+dLbl(bots.datum)+' ('+fmt(bots.k1)+(bots.k2!=null?' tot '+fmt(bots.k2):', nog onderweg')+')');
+  if(!isOpen&&k2-k1>1500)let_.push('dit is een rit van '+fmt(k2-k1)+' km');
+  if(!isOpen&&k2===k1)let_.push('dit is een rit van 0 km');
+  if(!$('eA1').value.trim()||(!isOpen&&!$('eA2').value.trim()))let_.push('er ontbreekt een adres, en dat is verplicht voor een sluitende registratie');
+  const sig=EF.map(i=>$(i).value).join('|');
+  if(let_.length&&eAkk!==sig){eAkk=sig;flash('Let op: '+let_.join('; ')+'. Klopt het toch, tik dan nogmaals op Opslaan.','eMsg');return}
   const base=r||{id:uid(),handmatig:true,ts1:Date.now()};
   const n={...base,status:isOpen?'open':'klaar',datum:$('eDat').value,soort:$('eSrt').value,t1:$('eT1').value,t2:$('eT2').value,k1,k2:isOpen?null:k2,a1:$('eA1').value.trim(),a2:$('eA2').value.trim(),route:$('eRt').value.trim(),omrij:toNum($('eOm').value)||0,proj:$('ePr').value.trim(),bewerkt:Date.now()};
   if(r){const x=snap(r),y=snap(n);if(LF.every(k=>String(x[k])===String(y[k]))){$('ovEd').classList.remove('show');return}addLog('aangepast',r,n)}
   else addLog('toegevoegd',null,n);
-  saveRit(n);$('ovEd').classList.remove('show');autoBackupSoon();
+  const g=saveRit(n);$('ovEd').classList.remove('show');if(g)autoBackupSoon();
 });
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
 function renderMgrFav(){
@@ -516,7 +605,7 @@ function renderMgrFav(){
 }
 $('mFav').addEventListener('click',e=>{
   const sv=e.target.closest('[data-favsave]'),dl=e.target.closest('[data-favdel]'),hr=e.target.closest('[data-favhere]');
-  if(hr){const f=favs().find(x=>x.naam===hr.dataset.favhere);if(!f)return;hr.disabled=true;hr.textContent='Locatie ophalen…';getPos(15000).then(p=>{hr.disabled=false;if(!p){flash('Geen GPS-locatie gevonden. Sta locatie toe en probeer het opnieuw.','fMsg');renderMgrFav();return}f.la=p.la;f.lo=p.lo;persist();renderMgrFav();renderChips();flash(f.naam+': locatie opgeslagen'+(p.acc>100?' (nauwkeurig tot ongeveer '+p.acc+' m)':'')+'. Hier vult de app voortaan '+f.adr+' in.','fMsg',true)});return}
+  if(hr){const f=favs().find(x=>x.naam===hr.dataset.favhere);if(!f)return;hr.disabled=true;hr.textContent='Locatie ophalen…';getPos(15000).then(p=>{hr.disabled=false;const f=favs().find(x=>x.naam===hr.dataset.favhere);if(!f)return;if(p&&p.acc>300){flash('De GPS is nu te onnauwkeurig (ongeveer '+p.acc+' m). Probeer het buiten nog een keer.','fMsg');renderMgrFav();return}if(!p){flash('Geen GPS-locatie gevonden. Sta locatie toe en probeer het opnieuw.','fMsg');renderMgrFav();return}f.la=p.la;f.lo=p.lo;persist();renderMgrFav();renderChips();flash(f.naam+': locatie opgeslagen'+(p.acc>100?' (nauwkeurig tot ongeveer '+p.acc+' m)':'')+'. Hier vult de app voortaan '+f.adr+' in.','fMsg',true)});return}
   if(sv){const n=sv.dataset.favsave,v=$('fav'+n).value.trim();if(!v){flash('Vul eerst een adres in.','fMsg');return}setFav(n,v);render();autoBackupSoon();flash(n+'adres opgeslagen.','fMsg',true)}
   if(dl){const n=dl.dataset.favdel;if(!dl.dataset.sure){dl.dataset.sure=1;dl.textContent='Zeker?';return}setFav(n,'');render();flash(n+' verwijderd.','fMsg',true)}
   if(e.target.closest('#favAdd')){const n=$('favNewN').value.trim(),a=$('favNewA').value.trim();
@@ -569,40 +658,46 @@ addEventListener('keydown',e=>{if(e.key==='Escape')for(const o of document.query
 
 /* ---------- export en back-up ---------- */
 let bakTimer=null,dirHandle=null,dirOk=null;
-function kv(){return new Promise(res=>{try{const q=indexedDB.open('ritten-kv',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
+function kv(){return new Promise(res=>{setTimeout(()=>res(null),3000);try{const q=indexedDB.open('ritten-kv',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}catch(e){res(null)}})}
 async function kvGet(k){const d=await kv();if(!d)return null;return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
-async function kvSet(k,v){const d=await kv();if(!d)return;const t=d.transaction('kv','readwrite').objectStore('kv');v==null?t.delete(k):t.put(v,k)}
+async function kvSet(k,v){try{const d=await kv();if(!d)return;const t=d.transaction('kv','readwrite').objectStore('kv');v==null?t.delete(k):t.put(v,k)}catch(e){}}
 async function dirPerm(ask){if(!dirHandle)return false;try{let p=await dirHandle.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await dirHandle.requestPermission({mode:'readwrite'});dirOk=p==='granted';return dirOk}catch(e){dirOk=false;return false}}
-async function writeDir(json){
+// Staan er in de map ritten die hier ontbreken, dan eerst overnemen: een back-up mag nooit door een legere worden vervangen
+async function uitMap(){
+  let t;try{t=await (await (await dirHandle.getFileHandle('ritten-backup.json')).getFile()).text()}catch(e){return 0}
+  try{const o=JSON.parse(t);return Array.isArray(o.ritten)?importData(o).n:0}catch(e){return 0}
+}
+async function writeDir(){
   if(!dirHandle||!(await dirPerm(false)))return false;
-  try{for(const name of ['ritten-backup.json','ritten-backup-'+today()+'.json']){const fh=await dirHandle.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(json);await w.close();if((await (await fh.getFile()).text())!==json)throw 0}return true}catch(e){dirOk=false;return false}
+  try{const n=await uitMap();if(n)flash(n+' ritten teruggevonden in je back-upmap en teruggezet.','bMsg',true);
+    const json=bakJson();
+    for(const name of ['ritten-backup-'+today()+'.json','ritten-backup.json']){const fh=await dirHandle.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(json);await w.close();if((await (await fh.getFile()).text())!==json)throw 0}return true}catch(e){dirOk=false;return false}
 }
 const bakJson=()=>JSON.stringify({app:'rittenregistratie',v:1,gemaakt:new Date().toISOString(),auto,ritten,log});
 async function autoBackup(){
   if(auto.autoBak===false||(!ritten.length&&!favs().length))return;
-  const json=bakJson();
-  if(await writeDir(json)){auto.backup=Date.now();persist();renderBak();return}
-  download('ritten-backup-'+today()+'-'+hm().replace(':','')+'.json',json,'application/json');auto.bakTry=Date.now();persist();renderBak();
+  if(await writeDir()){auto.backup=Date.now();persist();renderBak();return}
+  download('ritten-backup-'+today()+'-'+hm().replace(':','')+'.json',bakJson(),'application/json');auto.bakTry=Date.now();persist();renderBak();
 }
 $('bakOk').addEventListener('click',()=>{auto.backup=auto.bakTry;persist();renderBak();flash('Genoteerd. Deze back-up is bevestigd.','bMsg',true)});
 function autoBackupSoon(){clearTimeout(bakTimer);bakTimer=setTimeout(autoBackup,4000)}
-$('bDir').addEventListener('click',async()=>{try{const h=await window.showDirectoryPicker({mode:'readwrite',id:'ritten',startIn:'downloads'});dirHandle=h;dirOk=true;await kvSet('dir',h);if(await writeDir(bakJson())){auto.backup=Date.now();persist();flash('Map gekozen. Back-ups komen voortaan in "'+h.name+'".','bMsg',true)}else flash('Schrijven in die map lukte niet. Kies een andere map, bijvoorbeeld een nieuwe map in Downloads.','bMsg');renderBak()}catch(e){if(e?.name!=='AbortError')flash('Map kiezen lukt niet op dit toestel. De back-up blijft naar Downloads gaan.','bMsg')}});
+$('bDir').addEventListener('click',async()=>{try{const h=await window.showDirectoryPicker({mode:'readwrite',id:'ritten',startIn:'downloads'});dirHandle=h;dirOk=true;await kvSet('dir',h);const voor=ritten.length;if(await writeDir()){auto.backup=Date.now();persist();const n=ritten.length-voor;flash('Map gekozen. Back-ups komen voortaan in "'+h.name+'".'+(n>0?' Daar stonden nog '+n+' ritten in die hier ontbraken. Die zijn teruggezet.':''),'bMsg',true)}else flash('Schrijven in die map lukte niet. Kies een andere map, bijvoorbeeld een nieuwe map in Downloads.','bMsg');renderBak()}catch(e){if(e?.name!=='AbortError')flash('Map kiezen lukt niet op dit toestel. De back-up blijft naar Downloads gaan.','bMsg')}});
 $('bDirOff').addEventListener('click',async()=>{dirHandle=null;dirOk=null;await kvSet('dir',null);renderBak();flash('Back-ups gaan weer naar Downloads.','bMsg',true)});
-kvGet('dir').then(async h=>{if(h){dirHandle=h;await dirPerm(false);renderBak()}});
 $('autoBak').addEventListener('change',e=>{auto.autoBak=e.target.checked;persist();renderBak()});
 
-function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
-async function shareOrDownload(name,data,type){
-  try{const file=new File([data],name,{type});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e.name==='AbortError')return false}
-  download(name,data,type);return true;
-}
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);return true}
+// Delen naar mail of Drive: Chrome op Android staat .json niet toe bij delen, .txt wel
+const deelFile=()=>new File([bakJson()],'ritten-backup-'+today()+'.txt',{type:'text/plain'});
+try{$('bSend').hidden=!(navigator.canShare&&navigator.canShare({files:[new File(['x'],'x.txt',{type:'text/plain'})]}))}catch(e){}
+$('bSend').addEventListener('click',async()=>{try{await navigator.share({files:[deelFile()],title:'Back-up rittenregistratie'});auto.bakTry=Date.now();persist();renderBak();flash('Back-up doorgegeven. Controleer of hij is aangekomen.','bMsg',true)}catch(e){if(e.name!=='AbortError')flash('Delen lukte niet. Gebruik Nu back-up maken.','bMsg')}});
+$('errB').addEventListener('click',()=>download('ritten-noodkopie-'+today()+'-'+hm().replace(':','')+'.json',bakJson(),'application/json'));
 let xlsLib=null;
-function loadExcel(){return xlsLib||(xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=()=>res(window.ExcelJS);sc.onerror=()=>{xlsLib=null;rej()};document.head.appendChild(sc)}))}
+function loadExcel(){return xlsLib||(xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='exceljs.min.js';sc.onload=()=>res(window.ExcelJS);sc.onerror=()=>{xlsLib=null;rej()};document.head.appendChild(sc)}))}
 async function exportModel(){
   const f=$('fM').value,rs=done().filter(r=>f==='all'||r.datum.startsWith(f));
   if(!rs.length){flash('Er zijn geen afgeronde ritten in deze periode.','xMsg');return}
   flash('Excel-bestand maken…','xMsg',true);
-  let X,buf;try{X=await loadExcel();buf=await (await fetch('model-a.xlsx',{cache:'no-cache'})).arrayBuffer()}catch(e){flash('Excel maken lukt alleen met internet. Probeer het opnieuw.','xMsg');return}
+  let X,buf;try{X=await loadExcel();buf=await (await fetch('model-a.xlsx',{cache:'no-cache'})).arrayBuffer()}catch(e){flash('Excel maken lukte niet. Probeer het opnieuw met internet.','xMsg');return}
   const wb=new X.Workbook();await wb.xlsx.load(buf);const ws=wb.worksheets[0];
   ws.getCell('A8').value=auto.merk||'';ws.getCell('B8').value=auto.type||'';ws.getCell('D8').value=auto.kenteken||'';
   const nl=d=>d.split('-').reverse().join('-'),cp=x=>JSON.parse(JSON.stringify(x||{}));
@@ -618,33 +713,39 @@ async function exportModel(){
   ws.pageSetup={...ws.pageSetup,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9};
   const out=await wb.xlsx.writeBuffer();
   download('Rittenregistratie '+(auto.kenteken?auto.kenteken+' ':'')+(f==='all'?'alles':f)+'.xlsx',out,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  const mist=[['merk','merk'],['type','type'],['kenteken','kenteken'],['sinds','in gebruik sinds']].filter(([k])=>!auto[k]).map(x=>x[1]),za=rs.filter(r=>!r.a1||!r.a2).length;
-  if(mist.length||za)flash('Excel-bestand gemaakt, maar niet compleet. '+(mist.length?'Vul bij Auto nog in: '+mist.join(', ')+'. ':'')+(za?za+(za===1?' rit mist':' ritten missen')+' een adres.':''),'xMsg');
+  const mist=[['merk','merk'],['type','type'],['kenteken','kenteken'],['sinds','in gebruik sinds']].filter(([k])=>!auto[k]).map(x=>x[1]),za=rs.filter(r=>!r.a1||!r.a2).length;let gat=0,vr=null;for(const r of done()){if(vr&&r.k1!==vr.k2&&rs.includes(r))gat++;vr=r}
+  if(mist.length||za||gat)flash('Excel-bestand gemaakt, maar niet compleet. '+(mist.length?'Vul bij Auto nog in: '+mist.join(', ')+'. ':'')+(za?za+(za===1?' rit mist':' ritten missen')+' een adres. ':'')+(gat?'De kilometerstanden sluiten op '+gat+(gat===1?' plek':' plekken')+' niet aan (oranje in de lijst).':''),'xMsg');
   else flash('Excel-bestand gemaakt.','xMsg',true);
 }
 $('bXA').addEventListener('click',()=>exportModel());
 $('bBak').addEventListener('click',async()=>{
-  const json=bakJson();
-  if(dirHandle&&await dirPerm(true)&&await writeDir(json)){auto.backup=Date.now();persist();renderBak();flash('Back-up opgeslagen in de map "'+dirHandle.name+'".','bMsg',true);return}
-  if(await shareOrDownload('ritten-backup-'+today()+'.json',json,'application/json')){auto.bakTry=Date.now();persist();renderBak();flash('Back-upbestand gemaakt. Controleer of het is opgeslagen.','bMsg',true)}
+  if(dirHandle&&await dirPerm(true)&&await writeDir()){auto.backup=Date.now();persist();renderBak();flash('Back-up opgeslagen in de map "'+dirHandle.name+'".','bMsg',true);return}
+  if(download('ritten-backup-'+today()+'-'+hm().replace(':','')+'.json',bakJson(),'application/json')){auto.bakTry=Date.now();persist();renderBak();flash('Back-upbestand gemaakt. Controleer of het is opgeslagen.','bMsg',true)}
 });
 $('bRes').addEventListener('click',()=>$('resFile').click());
-$('resFile').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const o=JSON.parse(await f.text());if(!Array.isArray(o.ritten))throw 0;let n=0;
+function importData(o){
     const pos=g=>g&&isFinite(g.la)&&isFinite(g.lo)?{la:+g.la,lo:+g.lo,acc:+g.acc||0,t:+g.t||0}:null,S=v=>String(v??'');
-    for(const r of o.ritten){if(!r||!r.id||ritten.some(x=>x.id===r.id)||!/^\d{4}-\d\d-\d\d$/.test(r.datum||''))continue;
-      if(r.status==='open'&&open())continue;
+    const weg=new Set(log.filter(l=>l.act==='verwijderd'||l.act==='geannuleerd').map(l=>l.rit));let n=0,upd=0,skip=0;
+    for(const r of o.ritten){if(!r||!r.id||!/^\d{4}-\d\d-\d\d$/.test(r.datum||'')||toNum(r.k1)==null||(r.status!=='open'&&toNum(r.k2)==null))continue;
+      if(weg.has(S(r.id))){skip++;continue} // hier bewust verwijderd
+      const hier=ritten.findIndex(x=>x.id===r.id);
+      if(hier>=0){const h=ritten[hier];if(!((+r.bewerkt||0)>(h.bewerkt||0)||(h.status==='open'&&r.status!=='open')))continue}
+      else if(r.status==='open'&&open())continue;
       const c={id:S(r.id),status:r.status==='open'?'open':'klaar',datum:r.datum,t1:S(r.t1),t2:S(r.t2),k1:toNum(r.k1),k2:toNum(r.k2),a1:S(r.a1),a2:S(r.a2),soort:r.soort==='privé'?'privé':'zakelijk',route:S(r.route),omrij:toNum(r.omrij)||0,proj:S(r.proj),g1:pos(r.g1),g2:pos(r.g2)};
       if(r.osm!=null&&isFinite(r.osm))c.osm=+r.osm;for(const k of ['ts1','ts2','bewerkt'])if(isFinite(r[k])&&r[k])c[k]=+r[k];if(r.handmatig)c.handmatig=true;
-      ritten.push(c);n++}
+      if(hier>=0){ritten[hier]=c;upd++}else{ritten.push(c);n++}}
     let m=0;const b=o.auto||{};
     for(const k of ['merk','type','kenteken','sinds','tot','naam'])if(!auto[k]&&b[k])auto[k]=S(b[k]);
     for(const f of Array.isArray(b.favs)?b.favs:[]){if(!f||!f.naam||!f.adr||favs().some(x=>x.naam===f.naam))continue;const p=pos(f);favs().push({naam:S(f.naam),adr:S(f.adr),...(p?{la:p.la,lo:p.lo}:{})});m++}
     const sl=x=>{if(!x||typeof x!=='object')return null;const y=snap(x);for(const k of LF)y[k]=k==='k1'||k==='k2'?toNum(y[k]):k==='omrij'?toNum(y[k])||0:S(y[k]);return /^\d{4}-\d\d-\d\d$/.test(y.datum)?y:null};
     for(const l of Array.isArray(o.log)?o.log:[]){if(!l||!l.rit||!isFinite(l.ts)||log.some(x=>x.rit===l.rit&&x.ts===l.ts))continue;const e={rit:S(l.rit),act:['aangepast','toegevoegd','geannuleerd'].includes(l.act)?l.act:'verwijderd',ts:+l.ts,oud:sl(l.oud),nieuw:sl(l.nieuw)};if(!e.oud&&!e.nieuw||e.act==='aangepast'&&!(e.oud&&e.nieuw))continue;log.push(e)}
     log.sort((x,y)=>x.ts-y.ts);
-    persist();render();greet();geoFavs();flash(n+' ritten en '+m+' vaste adressen teruggezet.','bMsg',true)
+    persist();render();greet();geoFavs();return {n,upd,m,skip};
+}
+$('resFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const o=JSON.parse(await f.text());if(!Array.isArray(o.ritten))throw 0;const {n,upd,m,skip}=importData(o);
+    flash(n+' ritten en '+m+' vaste adressen teruggezet.'+(upd?' '+upd+' ritten bijgewerkt naar een nieuwere versie.':'')+(skip?' '+skip+' eerder verwijderde ritten zijn overgeslagen, die staan nog in Geschiedenis.':''),'bMsg',true);
   }catch(err){flash('Dit bestand is geen back-up van de rittenregistratie.','bMsg')}
 });
 
@@ -695,11 +796,27 @@ function greet(){
 }
 
 /* ---------- start ---------- */
-load();favs();render();greet();geoFavs();setInterval(greet,60000);tick();setInterval(tick,15000);locate();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();locate()}});
+async function begin(){
+  const hoe=load();
+  if(hoe!=='ok'){
+    // Hoofdopslag leeg of beschadigd: beschadigde inhoud bewaren en de tweede kopie proberen
+    if(hoe==='kapot')try{localStorage.setItem('rittenreg.beschadigd.'+Date.now(),localStorage.getItem(LK))}catch(e){}
+    const m=await kvGet('data');
+    if(m&&parseRaw(m)&&(ritten.length||favs().length)){persist();setTimeout(()=>flash('Je gegevens zijn hersteld uit de tweede kopie op dit toestel. Kijk even of je laatste rit klopt.','msg',true),300)}
+    else if(hoe==='kapot')setTimeout(()=>flash('De opgeslagen ritten konden niet worden gelezen. Zet je laatste back-up terug via Terugzetten, onderaan.'),300);
+  }else kvSet('data',lastRaw);
+  bezig=false;favs();render();greet();tick();locate();geoFavs();setTimeout(vulAan,1500);
+  try{const h=await kvGet('dir');if(h){dirHandle=h;await dirPerm(false);renderBak()}}catch(e){}
+}
+begin();setInterval(greet,60000);
+let tikT=0,nieuw=false;addEventListener('pointerdown',()=>{tikT=Date.now()},true);
+// Nieuwe versie klaar? Alleen herladen als er niets loopt of half is ingevuld
+function herlaad(){if(nieuw&&!bezig&&!pend&&!document.querySelector('.ov.show')&&!$('km').value&&adrSrc!=='hand'&&document.activeElement?.tagName!=='INPUT'&&(document.hidden||Date.now()-tikT>60000)){nieuw=false;location.reload()}}
+setInterval(()=>{tick();herlaad()},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();tick();locate();vulAan()}else herlaad()});
 if('serviceWorker' in navigator){
-  const had=!!navigator.serviceWorker.controller;let reloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded&&!document.querySelector('.ov.show')&&!$('km').value){reloaded=true;location.reload()}});
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){nieuw=true;herlaad()}});
   navigator.serviceWorker.register('sw.js').then(r=>{document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
 }
 }
