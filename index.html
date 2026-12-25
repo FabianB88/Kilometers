@@ -49,7 +49,7 @@ header button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)
 .kmin{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;padding:10px 14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{min-height:36px;padding:0 12px;border-radius:20px;font-size:14px;font-weight:600;background:var(--soft);border-color:var(--soft);color:var(--sage-d)}
 .adrtop{display:flex;justify-content:space-between;align-items:flex-end;margin:10px 0 4px}.adrtop label{margin:0}.adrtop button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;font-size:14px}.adrtop svg{width:18px;height:18px}
-#adr{padding-inline:10px;letter-spacing:-.01em}#adr::-webkit-search-cancel-button{display:none}@media(max-width:420px){#adr{font-size:15px}}
+#adr{padding-inline:10px;letter-spacing:-.01em}#adr::-webkit-search-cancel-button{display:none}#mFav input{padding-inline:10px;letter-spacing:-.01em}@media(max-width:420px){#adr,#mFav input{font-size:15px}}
 .adrrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .adrrow button{width:48px;padding:0;display:grid;place-items:center}.adrrow svg{width:22px;height:22px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
@@ -88,7 +88,11 @@ body.mgr .main,body.his .main{display:none}body:not(.mgr) #beheer{display:none}b
 .horig{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px}.horig b{display:block;font-size:13px;color:var(--sage-d)}
 .hch{font-size:14px;margin:8px 0 0;padding-left:12px;border-left:2px solid var(--line)}.hch time{display:block;font-size:13px;color:var(--mute)}.hch s{color:var(--mute)}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-.mrow .t{font-size:15px}.mrow .t small{display:block}.mrow .b{display:flex;gap:6px}.mrow .b button{min-height:40px;padding:0 12px}
+@media(max-width:600px){.mrow{grid-template-columns:minmax(0,1fr)}.mrow .b{justify-content:flex-start!important;flex-wrap:wrap}}
+.chip{display:inline-flex;border-radius:20px;background:var(--soft);overflow:hidden}.chip button{border-radius:0;min-height:40px}.chip button:first-child{padding-right:6px}
+.chips .ib{width:40px;padding:0;display:grid;place-items:center}.ib svg{width:20px;height:20px}.ib[aria-expanded=true]{background:var(--sage);color:#fff}
+.finfo{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px;overflow-wrap:anywhere}.finfo b{display:block;font-size:13px;color:var(--sage-d)}.finfo small{display:block}
+.mrow .t{font-size:15px}.mrow .t small{overflow-wrap:anywhere}.mrow .t small{display:block}.mrow .b{display:flex;gap:6px}.mrow .b button{min-height:40px;padding:0 12px}
 .chk{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px;color:var(--ink)}.chk input{width:22px;height:22px}
 </style>
 </head>
@@ -117,7 +121,7 @@ body.mgr .main,body.his .main{display:none}body:not(.mgr) #beheer{display:none}b
 
   <div class="grid2">
     <div><label for="km" id="kmL">Kilometerstand bij vertrek</label><input id="km" class="kmin" inputmode="numeric" autocomplete="off" placeholder="0"></div>
-    <div style="grid-column:1/-1"><div class="adrtop"><label for="adr" id="adrL">Vertrekadres</label><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg> GPS</button></div><input id="adr" type="search" enterkeyhint="done" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><div class="chips" id="chips"></div></div>
+    <div style="grid-column:1/-1"><div class="adrtop"><label for="adr" id="adrL">Vertrekadres</label><button id="bLoc" type="button" aria-label="Huidige locatie ophalen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg> GPS</button></div><input id="adr" type="search" enterkeyhint="done" list="adrs" autocomplete="off" placeholder="Locatie ophalen…"><div class="chips" id="chips"></div><div class="finfo" id="finfo" aria-live="polite" hidden></div></div>
   </div>
   <datalist id="adrs"></datalist>
   <label>Soort rit</label><div class="seg" id="seg"><button type="button" data-v="zakelijk" aria-pressed="true">Zakelijk</button><button type="button" data-v="privé" aria-pressed="false">Privé</button></div>
@@ -438,11 +442,18 @@ function parseAdr(a){const t=String(a||'').toLowerCase().replace(/\bmr\.?\s|\bme
 function textFav(a){const r=parseAdr(a);if(!r.straat)return null;for(const f of favs()){const q=parseAdr(f.adr);if(q.straat===r.straat&&(!q.plaats||!r.plaats||q.plaats===r.plaats)&&(q.nr==null||r.nr==null||Math.abs(q.nr-r.nr)<=10))return f}return null}
 function learnFav(f,p){if(!f||!p||p.fav||(p.acc||0)>300)return;if(f.la==null){f.la=p.la;f.lo=p.lo;persist()}}
 async function placeName(p){const f=nearFav(p);if(f)return {adr:f.adr,fav:f};const a=await reverse(p.la,p.lo);const t=a&&textFav(a);if(t){learnFav(t,p);return {adr:t.adr,fav:t}}return {adr:a}}
+let infoFav=null;
+function renderInfo(){
+  const f=infoFav&&favs().find(x=>x.naam===infoFav);if(!f)infoFav=null;$('finfo').hidden=!f;
+  if(f)$('finfo').innerHTML=`<b>${esc(f.naam)}</b>${esc(f.adr)}<small>${f.la!=null?'Wordt herkend via GPS':'Locatie nog onbekend. Tik in Beheer op Ik ben hier nu als je er bent.'}</small>`;
+  for(const b of $('chips').querySelectorAll('[data-info]'))b.setAttribute('aria-expanded',b.dataset.info===infoFav);
+}
 function renderChips(){
   const o=open(),recent=[];for(const r of sorted().reverse()){for(const a of [r.a2,r.a1])if(a&&!recent.includes(a)&&!favs().some(f=>f.adr===a)&&!textFav(a))recent.push(a);if(recent.length>=2)break}
-  const items=[...favs().map(f=>({l:f.naam,a:f.adr})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
-  $('chips').innerHTML=items.map((x,i)=>`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
-  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;adrSrc='hand';const f=favs().find(f=>f.adr===x.a);if(f){if(f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1}}flash('')};
+  const items=[...favs().map(f=>({l:f.naam,a:f.adr,f:1})),...recent.slice(0,2).map(a=>({l:a.split(',')[0],a}))];
+  $('chips').innerHTML=items.map((x,i)=>{const k=`<button type="button" data-i="${i}" title="${esc(x.a)}">${esc(x.l)}</button>`;return x.f?`<span class="chip">${k}<button type="button" class="ib" data-info="${esc(x.l)}" aria-expanded="false" aria-label="Toon het adres van ${esc(x.l)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg></button></span>`:k}).join('')+(favs().some(f=>f.naam==='Thuis')?'':'<button type="button" data-set="1">+ Thuisadres instellen</button>');
+  $('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.info){infoFav=infoFav===b.dataset.info?null:b.dataset.info;renderInfo();return}if(b.dataset.set){showMgr(true);setTimeout(()=>{$('favThuis')?.scrollIntoView({block:'center'});$('favThuis')?.focus()},80);return}const x=items[+b.dataset.i];$('adr').value=x.a;adrSrc='hand';const f=favs().find(f=>f.adr===x.a);if(f){if(f.la!=null)loc={la:f.la,lo:f.lo,acc:0,t:Date.now(),fav:1}}flash('')};
+  renderInfo();
 }
 $('adr').addEventListener('input',()=>{adrSrc=$('adr').value.trim()?'hand':null;if(loc&&loc.fav)loc=null});
 $('adr').addEventListener('focus',()=>{try{$('adr').select()}catch(e){}});
@@ -598,7 +609,7 @@ $('eSave').addEventListener('click',()=>{
 });
 $('eDel').addEventListener('click',()=>{const b=$('eDel');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Echt verwijderen';return}delRit(edId);$('ovEd').classList.remove('show');autoBackupSoon()});
 function renderMgrFav(){
-  const fixed=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}">${f?`<small>${f.la!=null?'Locatie bekend, wordt herkend via GPS':'Locatie nog onbekend: tik op Ik ben hier nu als je er bent'}</small>`:''}</div><div class="b" style="flex-wrap:wrap;justify-content:flex-end"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" data-favhere="${esc(n)}">Ik ben hier nu</button>`:''}${f?`<button type="button" class="del" data-favdel="${esc(n)}">Verwijderen</button>`:''}</div></div>`}).join('');
+  const fixed=['Thuis','Werk'].map(n=>{const f=favs().find(x=>x.naam===n);return `<div class="mrow"><div class="t"><label for="fav${n}" style="margin:0 0 4px">${n}adres${n==='Werk'?' (optioneel)':''}</label><input id="fav${n}" autocomplete="off" placeholder="Straat 1, Plaats" value="${esc(f?.adr||'')}">${f?`<small><b>Opgeslagen: ${esc(f.adr)}</b></small><small>${f.la!=null?'Locatie bekend, wordt herkend via GPS':'Locatie nog onbekend: tik op Ik ben hier nu als je er bent'}</small>`:''}</div><div class="b" style="flex-wrap:wrap;justify-content:flex-end"><button type="button" class="pri" data-favsave="${n}">Opslaan</button>${f?`<button type="button" data-favhere="${esc(n)}">Ik ben hier nu</button>`:''}${f?`<button type="button" class="del" data-favdel="${esc(n)}">Verwijderen</button>`:''}</div></div>`}).join('');
   const extra=favs().filter(f=>f.naam!=='Thuis'&&f.naam!=='Werk').map(f=>`<div class="mrow"><div class="t"><b>${esc(f.naam)}</b><small>${esc(f.adr)}</small><small>${f.la!=null?'Locatie bekend':'Locatie nog onbekend'}</small></div><div class="b" style="flex-wrap:wrap;justify-content:flex-end"><button type="button" data-favhere="${esc(f.naam)}">Ik ben hier nu</button><button type="button" class="del" data-favdel="${esc(f.naam)}">Verwijderen</button></div></div>`).join('');
   $('mFav').innerHTML=fixed+`<h3 style="font-size:16px;margin:16px 0 4px">Vaste eindpunten</h3><p style="margin:0 0 6px;font-size:14px;color:var(--mute)">Klanten of locaties waar je vaak heen rijdt.</p>`+(extra||'<div class="empty" style="padding:6px 0">Nog geen vaste eindpunten.</div>')+
   `<div class="grid2" style="margin-top:6px"><div><label for="favNewN">Naam</label><input id="favNewN" autocomplete="off" placeholder="Bijvoorbeeld Klant Jansen"></div><div><label for="favNewA">Adres</label><input id="favNewA" autocomplete="off" placeholder="Straat 1, Plaats"></div></div><div class="acts" style="margin-top:10px"><button type="button" class="pri" id="favAdd">Eindpunt toevoegen</button></div>`;
